@@ -28,21 +28,21 @@ import AVFoundation
 // swiftlint:disable cyclomatic_complexity
 
 class ConversationViewModel: ObservableObject {
-	
+
 	static let TAG = "[ConversationViewModel]"
-	
+
 	private var coreContext = CoreContext.shared
 	private var sharedMainViewModel = SharedMainViewModel.shared
-	
+
 	@Published var displayedConversationHistorySize: Int = 0
 	@Published var displayedConversationUnreadMessagesCount: Int = 0
-	
+
 	@Published var messageText: String = ""
 	@Published var composingLabel: String = ""
-	
+
 	@Published var isEphemeral: Bool = false
 	@Published var ephemeralTime: String = NSLocalizedString("conversation_ephemeral_messages_duration_disabled", comment: "")
-	
+
 	// Used to keep track of a ChatRoom callback without having to worry about life cycle
 	// Init will add the delegate, deinit will remove it
 	class ChatRoomDelegateHolder {
@@ -58,7 +58,7 @@ class ConversationViewModel: ObservableObject {
 		}
 	}
 	private var chatRoomDelegateHolder: ChatRoomDelegateHolder?
-	
+
 	// Used to keep track of a ChatMessage callback without having to worry about life cycle
 	// Init will add the delegate, deinit will remove it
 	class ChatMessageDelegateHolder {
@@ -73,69 +73,70 @@ class ConversationViewModel: ObservableObject {
 			self.chatMessage.removeDelegate(delegate: chatMessageDelegate)
 		}
 	}
-	
+
 	private var chatMessageDelegateHolders: [ChatMessageDelegateHolder] = []
-	
+
 	@Published var conversationMessagesSection: [MessagesSection] = []
 	@Published var participantConversationModel: [ContactAvatarModel] = []
 	@Published var participantConversationModelAdmin: [ContactAvatarModel] = []
 	@Published var myParticipantConversationModel: ContactAvatarModel? = nil
 	@Published var isUserAdmin: Bool = false
 	@Published var participants: [SelectedAddressModel] = []
-	
+
 	@Published var mediasToSend: [Attachment] = []
 	var maxMediaCount = 12
-	
+
 	var oldMessageReceived = false
-	
+
 	@Published var isShowSelectedMessageToDisplayDetails: Bool = false
 	@Published var selectedMessageToDisplayDetails: EventLogMessage?
 	@Published var selectedMessageToPlayVoiceRecording: EventLogMessage?
 	@Published var selectedMessage: EventLogMessage?
 	@Published var messageToReply: EventLogMessage?
 	@Published var messageToEdit: EventLogMessage?
-	
+
 	@Published var sheetCategories: [SheetCategory] = []
-	
+
 	var vrpManager: VoiceRecordPlayerManager?
 	@Published var isPlaying = false
 	@Published var isRecording = false
-	
+
 	@Published var attachments: [Attachment] = []
 	@Published var attachmentTransferInProgress: Attachment?
-	
+	private var attachmentOpenRequests: Set<String> = []
+
 	@Published var isSwiping = false
-	
+
 	@Published var searchText = ""
 	@Published var targetIndex: Int = -1
 	@Published var canSearchDown = false
 	@Published var searchInProgress = false
 	@Published var highlightedMessageID: String?
-	
+
 	@Published var peerAddress = ""
-	
+
 	var latestMatch: EventLogMessage?
-	
+
 	struct SheetCategory: Identifiable {
 		let id = UUID()
 		let name: String
 		let innerCategory: [InnerSheetCategory]
 	}
-	
+
 	struct InnerSheetCategory: Identifiable {
 		let id = UUID()
 		let contact: ContactAvatarModel
 		let detail: String
 		var isMe: Bool = false
 	}
-	
+
 	init() {
 		if let chatroom = self.sharedMainViewModel.displayedConversation?.chatRoom {
 			self.addConversationDelegate(chatRoom: chatroom)
 			self.getMessages()
 		}
 	}
-	
+
 	func addConversationDelegate(chatRoom: ChatRoom) {
 		let chatRoomDelegate = ChatRoomDelegateStub( onIsComposingReceived: { (_: ChatRoom, _: Address, _: Bool) in
 			self.computeComposingLabel()
@@ -184,15 +185,15 @@ class ConversationViewModel: ObservableObject {
 			self.removeMessage(eventLog)
 		}, onMessageContentEdited: {(chatRoom: ChatRoom, message: ChatMessage) in
 			let indexMessage = self.conversationMessagesSection[0].rows.firstIndex(where: {$0.eventModel.eventLogId == message.messageId})
-			
+
 			if let displayedConversation = self.sharedMainViewModel.displayedConversation {
 				displayedConversation.getContentTextMessage(chatRoom: displayedConversation.chatRoom)
 			}
-			
+
 			var attachmentNameList: String = ""
 			var attachmentList: [Attachment] = []
 			var contentText = ""
-			
+
 			if !message.contents.isEmpty {
 				message.contents.forEach { content in
 					if content.isText && content.name == nil {
@@ -200,7 +201,7 @@ class ConversationViewModel: ObservableObject {
 					} else if content.name != nil && !content.name!.isEmpty {
 						if content.filePath == nil || content.filePath!.isEmpty {
 							let path = URL(string: self.getNewFilePath(name: content.name ?? ""))
-							
+
 							if path != nil {
 								let attachment =
 								Attachment(
@@ -219,7 +220,7 @@ class ConversationViewModel: ObservableObject {
 								let filePathSep = content.filePath!.components(separatedBy: "/Library/Images/")
 								guard filePathSep.count > 1 else { return }
 								let path = URL(string: self.getNewFilePath(name: filePathSep[1]))
-								
+
 								var typeTmp: AttachmentType = .other
 								switch content.type {
 								case "image":
@@ -233,7 +234,7 @@ class ConversationViewModel: ObservableObject {
 								default:
 									typeTmp = .other
 								}
-								
+
 								if path != nil {
 									let attachment =
 									Attachment(
@@ -260,7 +261,7 @@ class ConversationViewModel: ObservableObject {
 								guard filePathSep.count > 1 else { return }
 								let path = URL(string: self.getNewFilePath(name: filePathSep[1]))
 								let pathThumbnail = URL(string: self.generateThumbnail(name: filePathSep[1]))
-								
+
 								if path != nil && pathThumbnail != nil {
 									let attachment =
 									Attachment(
@@ -285,13 +286,13 @@ class ConversationViewModel: ObservableObject {
 					}
 				}
 			}
-			
+
 			if !attachmentNameList.isEmpty {
 				attachmentNameList = String(attachmentNameList.dropFirst(2))
 			}
-			
+
 			let indexReplyMessage = self.conversationMessagesSection[0].rows.firstIndex(where: {$0.message.replyMessage?.id == message.messageId})
-			
+
 			DispatchQueue.main.async {
 				if indexMessage != nil {
 					self.conversationMessagesSection[0].rows[indexMessage!].message.text = contentText
@@ -299,7 +300,7 @@ class ConversationViewModel: ObservableObject {
 					self.conversationMessagesSection[0].rows[indexMessage!].message.attachments = attachmentList
 					self.conversationMessagesSection[0].rows[indexMessage!].message.attachmentsNames = attachmentNameList
 				}
-				
+
 				if indexReplyMessage != nil {
 					self.conversationMessagesSection[0].rows[indexReplyMessage!].message.replyMessage?.text = contentText
 				}
@@ -307,11 +308,11 @@ class ConversationViewModel: ObservableObject {
 		}, onMessageRetracted: {(chatRoom: ChatRoom, message: ChatMessage) in
 			let indexMessage = self.conversationMessagesSection[0].rows.firstIndex(where: {$0.eventModel.eventLogId == message.messageId})
 			let indexReplyMessage = self.conversationMessagesSection[0].rows.firstIndex(where: {$0.message.replyMessage?.id == message.messageId})
-			
+
 			if let displayedConversation = self.sharedMainViewModel.displayedConversation {
 				displayedConversation.getContentTextMessage(chatRoom: displayedConversation.chatRoom)
 			}
-			
+
 			DispatchQueue.main.async {
 				if indexMessage != nil {
 					self.conversationMessagesSection[0].rows[indexMessage!].message.text = ""
@@ -319,7 +320,7 @@ class ConversationViewModel: ObservableObject {
 					self.conversationMessagesSection[0].rows[indexMessage!].message.attachments = []
 					self.conversationMessagesSection[0].rows[indexMessage!].message.attachmentsNames = ""
 				}
-				
+
 				if indexReplyMessage != nil {
 					self.conversationMessagesSection[0].rows[indexReplyMessage!].message.replyMessage?.text = ""
 					self.conversationMessagesSection[0].rows[indexReplyMessage!].message.replyMessage?.isRetracted = true
@@ -328,10 +329,10 @@ class ConversationViewModel: ObservableObject {
 				}
 			}
 		})
-		
+
 		self.chatRoomDelegateHolder = ChatRoomDelegateHolder(chatroom: chatRoom, delegate: chatRoomDelegate)
 	}
-	
+
 	func addChatMessageDelegate(message: ChatMessage) {
 		if self.sharedMainViewModel.displayedConversation != nil {
 			var statusTmp: Message.Status? = .sending
@@ -349,14 +350,14 @@ class ConversationViewModel: ObservableObject {
 			default:
 				statusTmp = .sending
 			}
-			
+
 			let ephemeralExpireTimeTmp = message.ephemeralExpireTime
-			
+
 			if !self.conversationMessagesSection.isEmpty && !self.conversationMessagesSection[0].rows.isEmpty {
 				if let indexMessageEventLogId = self.conversationMessagesSection[0].rows.firstIndex(where: {$0.eventModel.eventLogId.isEmpty && $0.eventModel.eventLog.chatMessage != nil ? $0.eventModel.eventLog.chatMessage!.messageId == message.messageId : false}) {
 					self.conversationMessagesSection[0].rows[indexMessageEventLogId].eventModel.eventLogId = message.messageId
 				}
-				
+
 				if let indexMessage = self.conversationMessagesSection[0].rows.firstIndex(where: {$0.eventModel.eventLogId == message.messageId}) {
 					if indexMessage < self.conversationMessagesSection[0].rows.count {
 						if self.conversationMessagesSection[0].rows[indexMessage].message.status != statusTmp {
@@ -374,7 +375,7 @@ class ConversationViewModel: ObservableObject {
 					}
 				}
 			}
-			
+
 			self.coreContext.doOnCoreQueue { _ in
 				let chatMessageDelegate = ChatMessageDelegateStub(onMsgStateChanged: { (message: ChatMessage, msgState: ChatMessage.State) in
 					if msgState == .Queued || msgState == .PendingDelivery {
@@ -404,25 +405,25 @@ class ConversationViewModel: ObservableObject {
 								let indexMessage = self.conversationMessagesSection[0].rows.firstIndex(where: { $0.eventModel.eventLogId == message.messageId }),
 								contentIndex < self.conversationMessagesSection[0].rows[indexMessage].message.attachments.count
 							else { return }
-							
+
 							let attachment = self.conversationMessagesSection[0].rows[indexMessage].message.attachments[contentIndex]
-							
+
 							guard
 								attachment.name == content.name,
 								((attachment.full.pathExtension.isEmpty && attachment.full.absoluteString != content.filePath) ||
 								 (!attachment.full.pathExtension.isEmpty && attachment.type.rawValue == "fileTransfer")),
 								let filePath = content.filePath
 							else { return }
-							
+
 							let filePathSep = filePath.components(separatedBy: "/Library/Images/")
 							guard filePathSep.count > 1 else { return }
 							let thumbnailURL = content.type == "video" ? URL(string: self.generateThumbnail(name: filePathSep[1])) : attachment.thumbnail
 							let fullPath = URL(string: self.getNewFilePath(name: filePathSep[1]))
-							
+
 							guard let pathThumbnail = thumbnailURL, let path = fullPath else { return }
-							
+
 							var typeTmp: AttachmentType = .other
-							
+
 							switch content.type {
 							case "image":
 								typeTmp = (content.name?.lowercased().hasSuffix("gif"))! ? .gif : .image
@@ -437,7 +438,7 @@ class ConversationViewModel: ObservableObject {
 							default:
 								typeTmp = .other
 							}
-							
+
 							let newAttachment = Attachment(
 								id: UUID().uuidString,
 								name: content.name ?? attachment.name,
@@ -448,16 +449,20 @@ class ConversationViewModel: ObservableObject {
 								size: attachment.size,
 								transferProgressIndication: 100
 							)
-							
+							let shouldOpenAttachment = self.consumeAttachmentOpenRequest(
+								messageId: message.messageId,
+								contentName: content.name ?? attachment.name
+							)
+
 							DispatchQueue.main.async {
 								guard contentIndex < self.conversationMessagesSection[0].rows[indexMessage].message.attachments.count else {
 									Log.error("[ConversationViewModel] Invalid contentIndex")
 									return
 								}
-								
+
 								self.conversationMessagesSection[0].rows[indexMessage].message.attachments[contentIndex] = newAttachment
 								let attachmentIndex = self.getAttachmentIndex(attachment: newAttachment)
-								
+
 								if attachmentIndex >= 0 {
 									self.attachments[attachmentIndex] = newAttachment
 								} else {
@@ -477,16 +482,26 @@ class ConversationViewModel: ObservableObject {
 										}
 									}
 								}
-								
+
 								Log.info("[ConversationViewModel] Updated attachments count: \(self.attachments.count), attachmentIndex: \(attachmentIndex)")
+								if shouldOpenAttachment {
+									NotificationCenter.default.post(
+										name: NSNotification.Name("OpenDownloadedChatAttachment"),
+										object: nil,
+										userInfo: [
+											"messageId": message.messageId,
+											"url": path
+										]
+									)
+								}
 							}
 						}
 					}
-					
+
 					if !self.conversationMessagesSection.isEmpty,
 					   !self.conversationMessagesSection[0].rows.isEmpty {
 						let indexMessageEventLogId = self.conversationMessagesSection[0].rows.firstIndex(where: {$0.eventModel.eventLogId.isEmpty && $0.eventModel.eventLog.chatMessage != nil ? $0.eventModel.eventLog.chatMessage!.messageId == message.messageId : false})
-						
+
 						DispatchQueue.main.async {
 							if let indexMessageEventLogId = indexMessageEventLogId, !self.conversationMessagesSection.isEmpty, !self.conversationMessagesSection[0].rows.isEmpty, self.conversationMessagesSection[0].rows.count > indexMessageEventLogId {
 								self.conversationMessagesSection[0].rows[indexMessageEventLogId].eventModel.eventLogId = message.messageId
@@ -497,25 +512,29 @@ class ConversationViewModel: ObservableObject {
 							}
 						}
 					}
-				}, onNewMessageReaction: { (message: ChatMessage, _: ChatMessageReaction) in
+				}, onNewMessageReaction: { (message: ChatMessage, reaction: ChatMessageReaction) in
 					let indexMessage = self.conversationMessagesSection[0].rows.firstIndex(where: {$0.eventModel.eventLogId == message.messageId})
-					var reactionsTmp: [String] = []
-					message.reactions.forEach({ chatMessageReaction in
-						reactionsTmp.append(chatMessageReaction.body)
-					})
-					
+					let reactionsTmp = self.reactionEmojis(in: message)
+					let isOwnReaction: Bool
+						if let reactionAddress = reaction.fromAddress,
+						   let localAddress = self.sharedMainViewModel.displayedConversation?.chatRoom.me?.address {
+							isOwnReaction = localAddress.weakEqual(address2: reactionAddress)
+						} else {
+							isOwnReaction = reaction.fromAddress == nil
+						}
+
 					DispatchQueue.main.async {
 						if indexMessage != nil {
 							self.conversationMessagesSection[0].rows[indexMessage!].message.reactions = reactionsTmp
 						}
+						if !isOwnReaction {
+							SoundPlayer.shared.playIncomingMessage()
+						}
 					}
 				}, onReactionRemoved: { (message: ChatMessage, _: Address) in
 					let indexMessage = self.conversationMessagesSection[0].rows.firstIndex(where: {$0.eventModel.eventLogId == message.messageId})
-					var reactionsTmp: [String] = []
-					message.reactions.forEach({ chatMessageReaction in
-						reactionsTmp.append(chatMessageReaction.body)
-					})
-					
+					let reactionsTmp = self.reactionEmojis(in: message)
+
 					DispatchQueue.main.async {
 						if indexMessage != nil {
 							self.conversationMessagesSection[0].rows[indexMessage!].message.reactions = reactionsTmp
@@ -523,7 +542,7 @@ class ConversationViewModel: ObservableObject {
 					}
 				}, onFileTransferProgressIndication: { (message: ChatMessage, content: Content, offset: Int, total: Int) in
 					if let indexMessage = self.conversationMessagesSection[0].rows.firstIndex(where: {$0.eventModel.eventLogId == message.messageId}) {
-						
+
 						let filePathSep = content.filePath!.components(separatedBy: "/Library/Images/")
 						guard filePathSep.count > 1 else { return }
 						let path = URL(string: self.getNewFilePath(name: filePathSep[1]))
@@ -532,7 +551,7 @@ class ConversationViewModel: ObservableObject {
 								self.attachmentTransferInProgress = contentTmp
 								self.attachmentTransferInProgress!.transferProgressIndication = ((offset * 100) / total)
 							}
-							
+
 							if ((offset * 100) / total) >= 100 {
 								DispatchQueue.main.async {
 									self.attachmentTransferInProgress = nil
@@ -545,22 +564,22 @@ class ConversationViewModel: ObservableObject {
 					   !self.conversationMessagesSection[0].rows.isEmpty,
 					   let indexMessage = self.conversationMessagesSection[0].rows.firstIndex(where: { $0.eventModel.eventLogId == message.messageId }),
 					   indexMessage < self.conversationMessagesSection[0].rows.count {
-						
+
 						let ephemeralExpireTimeTmp = message.ephemeralExpireTime
-						
+
 						DispatchQueue.main.async {
 							self.conversationMessagesSection[0].rows[indexMessage].message.ephemeralExpireTime = ephemeralExpireTimeTmp
 						}
 					}
 				})
-				
+
 				self.chatMessageDelegateHolders.removeAll()
-				
+
 				self.chatMessageDelegateHolders.append(ChatMessageDelegateHolder(message: message, delegate: chatMessageDelegate))
 			}
 		}
 	}
-	
+
 	func determineAttachmentType(content: Content) -> AttachmentType {
 		switch content.type {
 		case "image":
@@ -577,14 +596,14 @@ class ConversationViewModel: ObservableObject {
 			return .other
 		}
 	}
-	
+
 	func removeConversationDelegate() {
 		coreContext.doOnCoreQueue { _ in
 			self.chatRoomDelegateHolder = nil
 			self.chatMessageDelegateHolders.removeAll()
 		}
 	}
-	
+
 	func getHistorySize() {
 		if self.sharedMainViewModel.displayedConversation != nil {
 			let historySize = self.sharedMainViewModel.displayedConversation!.chatRoom.historyEventsSize
@@ -593,7 +612,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func getUnreadMessagesCount() {
 		if self.sharedMainViewModel.displayedConversation != nil {
 			let unreadMessagesCount = self.sharedMainViewModel.displayedConversation!.chatRoom.unreadMessagesCount
@@ -602,16 +621,16 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func markAsRead() {
 		coreContext.doOnCoreQueue { _ in
 			if self.sharedMainViewModel.displayedConversation != nil {
 				let unreadMessagesCount = self.sharedMainViewModel.displayedConversation!.chatRoom.unreadMessagesCount
-				
+
 				if unreadMessagesCount > 0 {
 					self.sharedMainViewModel.displayedConversation!.chatRoom.markAsRead()
 					SharedMainViewModel.shared.updateUnreadMessagesCount()
-					
+
 					DispatchQueue.main.async {
 						self.sharedMainViewModel.displayedConversation?.unreadMessagesCount = 0
 						self.displayedConversationUnreadMessagesCount = 0
@@ -620,7 +639,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func getParticipantConversationModel() {
 		if self.sharedMainViewModel.displayedConversation != nil {
 			DispatchQueue.main.async {
@@ -645,7 +664,7 @@ class ConversationViewModel: ObservableObject {
 					}
 				}
 			}
-			
+
 			if !self.sharedMainViewModel.displayedConversation!.isReadOnly {
 				if let currentUser = self.sharedMainViewModel.displayedConversation?.chatRoom.me,
 				   let address = currentUser.address {
@@ -664,7 +683,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func addParticipantConversationModel(address: Address) {
 		coreContext.doOnCoreQueue { _ in
 			ContactAvatarModel.getAvatarModelFromAddress(address: address) { avatarResult in
@@ -677,40 +696,40 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func getMessages() {
 		self.mediasToSend.removeAll()
 		self.messageToReply = nil
-		
+
 		self.attachments.removeAll()
-		
+
 		coreContext.doOnCoreQueue { _ in
 			self.getHistorySize()
 			self.getUnreadMessagesCount()
 			self.getParticipantConversationModel()
 			self.computeComposingLabel()
 			self.getEphemeralTime()
-			
+
 			if let displayedConversation = self.sharedMainViewModel.displayedConversation {
 				let isReadOnlyTmp = displayedConversation.chatRoom.isReadOnly || displayedConversation.isDisabledBecauseNotSecured
 				let peerAddressTmp = displayedConversation.chatRoom.peerAddress?.asStringUriOnly() ?? ""
-				
+
 				DispatchQueue.main.async {
 					displayedConversation.isReadOnly = isReadOnlyTmp
 					self.peerAddress = peerAddressTmp
 				}
 			}
-			
+
 			if self.sharedMainViewModel.displayedConversation != nil {
 				let historyEvents = self.sharedMainViewModel.displayedConversation!.chatRoom.getHistoryRangeEvents(begin: 0, end: 30)
-				
+
 				var conversationMessage: [EventLogMessage] = []
 				historyEvents.enumerated().forEach { index, eventLog in
-					
+
 					var attachmentNameList: String = ""
 					var attachmentList: [Attachment] = []
 					var contentText = ""
-					
+
 					guard let chatMessage = eventLog.chatMessage else {
 						conversationMessage.append(
 							EventLogMessage(
@@ -735,7 +754,7 @@ class ConversationViewModel: ObservableObject {
 						)
 						return
 					}
-					
+
 					if !chatMessage.contents.isEmpty {
 						chatMessage.contents.forEach { content in
 							if content.isText && content.name == nil {
@@ -744,7 +763,7 @@ class ConversationViewModel: ObservableObject {
 								if content.filePath == nil || content.filePath!.isEmpty {
 									// self.downloadContent(chatMessage: chatMessage, content: content)
 									let path = URL(string: self.getNewFilePath(name: content.name ?? ""))
-									
+
 									if path != nil {
 										let attachment =
 										Attachment(
@@ -763,9 +782,9 @@ class ConversationViewModel: ObservableObject {
 										let filePathSep = content.filePath!.components(separatedBy: "/Library/Images/")
 										guard filePathSep.count > 1 else { return }
 										let path = URL(string: self.getNewFilePath(name: filePathSep[1]))
-										
+
 										var typeTmp: AttachmentType = .other
-										
+
 										switch content.type {
 										case "image":
 											typeTmp = (content.name?.lowercased().hasSuffix("gif"))! ? .gif : .image
@@ -778,7 +797,7 @@ class ConversationViewModel: ObservableObject {
 										default:
 											typeTmp = .other
 										}
-										
+
 										if path != nil {
 											let attachment =
 											Attachment(
@@ -805,7 +824,7 @@ class ConversationViewModel: ObservableObject {
 										guard filePathSep.count > 1 else { return }
 										let path = URL(string: self.getNewFilePath(name: filePathSep[1]))
 										let pathThumbnail = URL(string: self.generateThumbnail(name: filePathSep[1]))
-										
+
 										if path != nil && pathThumbnail != nil {
 											let attachment =
 											Attachment(
@@ -830,25 +849,25 @@ class ConversationViewModel: ObservableObject {
 							}
 						}
 					}
-					
+
 					let addressPrecCleaned = index > 0 ? historyEvents[index - 1].chatMessage?.fromAddress?.clone() : chatMessage.fromAddress?.clone()
 					addressPrecCleaned?.clean()
-					
+
 					let addressNextCleaned = index <= historyEvents.count - 2 ? historyEvents[index + 1].chatMessage?.fromAddress?.clone() : chatMessage.fromAddress?.clone()
 					addressNextCleaned?.clean()
-					
+
 					let addressCleaned = chatMessage.fromAddress?.clone()
 					addressCleaned?.clean()
-					
+
 					if addressCleaned != nil && self.participantConversationModel.first(where: {$0.address == addressCleaned!.asStringUriOnly()}) == nil {
 						self.addParticipantConversationModel(address: addressCleaned!)
 					}
-					
+
 					let isFirstMessageIncomingTmp = index > 0 ? addressPrecCleaned?.asStringUriOnly() != addressCleaned?.asStringUriOnly() : true
 					let isFirstMessageOutgoingTmp = index <= historyEvents.count - 2 ? addressNextCleaned?.asStringUriOnly() != addressCleaned?.asStringUriOnly() : true
-					
+
 					let isFirstMessageTmp = chatMessage.isOutgoing  ? isFirstMessageOutgoingTmp : isFirstMessageIncomingTmp
-					
+
 					var statusTmp: Message.Status? = .sending
 					switch chatMessage.state {
 					case .InProgress:
@@ -864,41 +883,38 @@ class ConversationViewModel: ObservableObject {
 					default:
 						statusTmp = .sending
 					}
-					
-					var reactionsTmp: [String] = []
-					chatMessage.reactions.forEach({ chatMessageReaction in
-						reactionsTmp.append(chatMessageReaction.body)
-					})
-					
+
+					let reactionsTmp = self.reactionEmojis(in: chatMessage)
+
 					if !attachmentNameList.isEmpty {
 						attachmentNameList = String(attachmentNameList.dropFirst(2))
 					}
-					
+
 					var replyMessageTmp: ReplyMessage?
 					if chatMessage.replyMessage != nil {
 						let addressReplyCleaned = chatMessage.replyMessage?.fromAddress?.clone()
 						addressReplyCleaned?.clean()
-						
+
 						if addressReplyCleaned != nil && self.participantConversationModel.first(where: {$0.address == addressReplyCleaned!.asStringUriOnly()}) == nil {
 							self.addParticipantConversationModel(address: addressReplyCleaned!)
 						}
-						
+
 						let contentReplyText = chatMessage.replyMessage?.utf8Text ?? ""
-						
+
 						let isReplyRetracted = chatMessage.replyMessage?.isRetracted ?? false
-						
+
 						var attachmentNameReplyList: String = ""
-						
+
 						chatMessage.replyMessage?.contents.forEach { content in
 							if !content.isText {
 								attachmentNameReplyList += ", \(content.name!)"
 							}
 						}
-						
+
 						if !attachmentNameReplyList.isEmpty {
 							attachmentNameReplyList = String(attachmentNameReplyList.dropFirst(2))
 						}
-						
+
 						replyMessageTmp = ReplyMessage(
 							id: chatMessage.replyMessage!.messageId,
 							address: addressReplyCleaned?.asStringUriOnly() ?? "",
@@ -914,7 +930,7 @@ class ConversationViewModel: ObservableObject {
 							attachments: []
 						)
 					}
-					
+
 					conversationMessage.append(
 						EventLogMessage(
 							eventModel: EventModel(eventLog: eventLog),
@@ -944,10 +960,10 @@ class ConversationViewModel: ObservableObject {
 							)
 						)
 					)
-					
+
 					self.addChatMessageDelegate(message: chatMessage)
 				}
-				
+
 				DispatchQueue.main.async {
 					if self.conversationMessagesSection.isEmpty && self.sharedMainViewModel.displayedConversation != nil {
 						Log.info("[ConversationViewModel] Get Messages \(self.conversationMessagesSection.count)")
@@ -957,7 +973,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func getOldMessages() {
 		coreContext.doOnCoreQueue { _ in
 			if self.sharedMainViewModel.displayedConversation != nil && !self.conversationMessagesSection.isEmpty
@@ -965,12 +981,12 @@ class ConversationViewModel: ObservableObject {
 				self.oldMessageReceived = true
 				let historyEvents = self.sharedMainViewModel.displayedConversation!.chatRoom.getHistoryRangeEvents(begin: self.conversationMessagesSection[0].rows.count, end: self.conversationMessagesSection[0].rows.count + 30)
 				var conversationMessagesTmp: [EventLogMessage] = []
-				
+
 				historyEvents.enumerated().reversed().forEach { index, eventLog in
 					var attachmentNameList: String = ""
 					var attachmentList: [Attachment] = []
 					var contentText = ""
-					
+
 					guard let chatMessage = eventLog.chatMessage else {
 						conversationMessagesTmp.insert(
 							EventLogMessage(
@@ -995,7 +1011,7 @@ class ConversationViewModel: ObservableObject {
 						)
 						return
 					}
-					
+
 					if !chatMessage.contents.isEmpty {
 						chatMessage.contents.forEach { content in
 							if content.isText && content.name == nil {
@@ -1004,7 +1020,7 @@ class ConversationViewModel: ObservableObject {
 								if content.filePath == nil || content.filePath!.isEmpty {
 									// self.downloadContent(chatMessage: chatMessage, content: content)
 									let path = URL(string: self.getNewFilePath(name: content.name ?? ""))
-									
+
 									if path != nil {
 										let attachment =
 										Attachment(
@@ -1024,7 +1040,7 @@ class ConversationViewModel: ObservableObject {
 										guard filePathSep.count > 1 else { return }
 										let path = URL(string: self.getNewFilePath(name: filePathSep[1]))
 										var typeTmp: AttachmentType = .other
-										
+
 										switch content.type {
 										case "image":
 											typeTmp = (content.name?.lowercased().hasSuffix("gif"))! ? .gif : .image
@@ -1037,7 +1053,7 @@ class ConversationViewModel: ObservableObject {
 										default:
 											typeTmp = .other
 										}
-										
+
 										if path != nil {
 											let attachment =
 											Attachment(
@@ -1064,7 +1080,7 @@ class ConversationViewModel: ObservableObject {
 										guard filePathSep.count > 1 else { return }
 										let path = URL(string: self.getNewFilePath(name: filePathSep[1]))
 										let pathThumbnail = URL(string: self.generateThumbnail(name: filePathSep[1]))
-										
+
 										if path != nil && pathThumbnail != nil {
 											let attachment =
 											Attachment(
@@ -1089,27 +1105,27 @@ class ConversationViewModel: ObservableObject {
 							}
 						}
 					}
-					
+
 					let addressPrecCleaned = index > 0 ? historyEvents[index - 1].chatMessage?.fromAddress?.clone() : chatMessage.fromAddress?.clone()
 					addressPrecCleaned?.clean()
-					
+
 					let addressNextCleaned = index <= historyEvents.count - 2
 					? historyEvents[index + 1].chatMessage?.fromAddress?.clone()
 					: self.conversationMessagesSection[0].rows.last?.eventModel.eventLog.chatMessage?.fromAddress?.clone()
 					addressNextCleaned?.clean()
-					
+
 					let addressCleaned = chatMessage.fromAddress?.clone()
 					addressCleaned?.clean()
-					
+
 					if addressCleaned != nil && self.participantConversationModel.first(where: {$0.address == addressCleaned!.asStringUriOnly()}) == nil {
 						self.addParticipantConversationModel(address: addressCleaned!)
 					}
-					
+
 					let isFirstMessageIncomingTmp = index > 0 ? addressPrecCleaned?.asStringUriOnly() != addressCleaned?.asStringUriOnly() : true
 					let isFirstMessageOutgoingTmp = addressNextCleaned?.asStringUriOnly() != addressCleaned?.asStringUriOnly()
-					
+
 					let isFirstMessageTmp = chatMessage.isOutgoing ? isFirstMessageOutgoingTmp : isFirstMessageIncomingTmp
-					
+
 					var statusTmp: Message.Status? = .sending
 					switch chatMessage.state {
 					case .InProgress:
@@ -1125,41 +1141,38 @@ class ConversationViewModel: ObservableObject {
 					default:
 						statusTmp = .sending
 					}
-					
-					var reactionsTmp: [String] = []
-					chatMessage.reactions.forEach({ chatMessageReaction in
-						reactionsTmp.append(chatMessageReaction.body)
-					})
-					
+
+					let reactionsTmp = self.reactionEmojis(in: chatMessage)
+
 					if !attachmentNameList.isEmpty {
 						attachmentNameList = String(attachmentNameList.dropFirst(2))
 					}
-					
+
 					var replyMessageTmp: ReplyMessage?
 					if chatMessage.replyMessage != nil {
 						let addressReplyCleaned = chatMessage.replyMessage?.fromAddress?.clone()
 						addressReplyCleaned?.clean()
-						
+
 						if addressReplyCleaned != nil && self.participantConversationModel.first(where: {$0.address == addressReplyCleaned!.asStringUriOnly()}) == nil {
 							self.addParticipantConversationModel(address: addressReplyCleaned!)
 						}
-						
+
 						let contentReplyText = chatMessage.replyMessage?.utf8Text ?? ""
-						
+
 						let isReplyRetracted = chatMessage.replyMessage?.isRetracted ?? false
-						
+
 						var attachmentNameReplyList: String = ""
-						
+
 						chatMessage.replyMessage?.contents.forEach { content in
 							if !content.isText {
 								attachmentNameReplyList += ", \(content.name!)"
 							}
 						}
-						
+
 						if !attachmentNameReplyList.isEmpty {
 							attachmentNameReplyList = String(attachmentNameReplyList.dropFirst(2))
 						}
-						
+
 						replyMessageTmp = ReplyMessage(
 							id: chatMessage.replyMessage!.messageId,
 							address: addressReplyCleaned?.asStringUriOnly() ?? "",
@@ -1175,7 +1188,7 @@ class ConversationViewModel: ObservableObject {
 							attachments: []
 						)
 					}
-					
+
 					conversationMessagesTmp.insert(
 						EventLogMessage(
 							eventModel: EventModel(eventLog: eventLog),
@@ -1205,10 +1218,10 @@ class ConversationViewModel: ObservableObject {
 							)
 						), at: 0
 					)
-					
+
 					self.addChatMessageDelegate(message: chatMessage)
 				}
-				
+
 				if !conversationMessagesTmp.isEmpty {
 					DispatchQueue.main.async {
 						Log.info("[ConversationViewModel] Get old Messages \(self.conversationMessagesSection.count) \(conversationMessagesTmp.count)")
@@ -1222,7 +1235,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func getNewMessages(eventLogs: [EventLog]) {
 		guard !eventLogs.isEmpty,
 			  !self.conversationMessagesSection.isEmpty,
@@ -1233,11 +1246,11 @@ class ConversationViewModel: ObservableObject {
 		else {
 			return
 		}
-		
+
 		var conversationMessagesTmp: [EventLogMessage] = []
-		
+
 		let unreadMessagesCount = self.sharedMainViewModel.displayedConversation != nil ? self.sharedMainViewModel.displayedConversation!.chatRoom.unreadMessagesCount : 0
-		
+
 		if let firstEventLogId = self.conversationMessagesSection[0].rows.first?.eventModel.eventLogId,
 		   let lastMessageId = eventLogs.last?.chatMessage?.messageId,
 		   !eventLogs.isEmpty,
@@ -1248,7 +1261,7 @@ class ConversationViewModel: ObservableObject {
 				var attachmentNameList: String = ""
 				var attachmentList: [Attachment] = []
 				var contentText = ""
-				
+
 				guard let chatMessage = eventLog.chatMessage else {
 					conversationMessagesTmp.append(
 						EventLogMessage(
@@ -1273,7 +1286,7 @@ class ConversationViewModel: ObservableObject {
 					)
 					return
 				}
-				
+
 				if !chatMessage.contents.isEmpty {
 					chatMessage.contents.forEach { content in
 						if content.isText && content.name == nil {
@@ -1282,7 +1295,7 @@ class ConversationViewModel: ObservableObject {
 							if content.filePath == nil || content.filePath!.isEmpty {
 								// self.downloadContent(chatMessage: chatMessage, content: content)
 								let path = URL(string: self.getNewFilePath(name: content.name ?? ""))
-								
+
 								if path != nil {
 									let attachment =
 									Attachment(
@@ -1301,9 +1314,9 @@ class ConversationViewModel: ObservableObject {
 									let filePathSep = content.filePath!.components(separatedBy: "/Library/Images/")
 									guard filePathSep.count > 1 else { return }
 									let path = URL(string: self.getNewFilePath(name: filePathSep[1]))
-									
+
 									var typeTmp: AttachmentType = .other
-									
+
 									switch content.type {
 									case "image":
 										typeTmp = (content.name?.lowercased().hasSuffix("gif"))! ? .gif : .image
@@ -1316,7 +1329,7 @@ class ConversationViewModel: ObservableObject {
 									default:
 										typeTmp = .other
 									}
-									
+
 									if path != nil {
 										let attachment =
 										Attachment(
@@ -1342,7 +1355,7 @@ class ConversationViewModel: ObservableObject {
 									let filePathSep = content.filePath!.components(separatedBy: "/Library/Images/")
 									guard filePathSep.count > 1 else { return }
 									let path = URL(string: self.getNewFilePath(name: filePathSep[1]))
-									
+
 									let pathThumbnail = URL(string: self.generateThumbnail(name: filePathSep[1]))
 									if path != nil && pathThumbnail != nil {
 										let attachment =
@@ -1368,20 +1381,20 @@ class ConversationViewModel: ObservableObject {
 						}
 					}
 				}
-				
+
 				let addressPrecCleaned = index > 0 ? eventLogs[index - 1].chatMessage?.fromAddress?.clone() : chatMessage.fromAddress?.clone()
 				addressPrecCleaned?.clean()
-				
+
 				let addressNextCleaned = index <= eventLogs.count - 2 ? eventLogs[index + 1].chatMessage?.fromAddress?.clone() : chatMessage.fromAddress?.clone()
 				addressNextCleaned?.clean()
-				
+
 				let addressCleaned = chatMessage.fromAddress?.clone()
 				addressCleaned?.clean()
-				
+
 				if addressCleaned != nil && self.participantConversationModel.first(where: {$0.address == addressCleaned!.asStringUriOnly()}) == nil {
 					self.addParticipantConversationModel(address: addressCleaned!)
 				}
-				
+
 				let isFirstMessageIncomingTmp = index > 0
 				? addressPrecCleaned != nil && addressCleaned != nil && addressPrecCleaned!.asStringUriOnly() != addressCleaned!.asStringUriOnly()
 				: (
@@ -1389,7 +1402,7 @@ class ConversationViewModel: ObservableObject {
 					? true
 					: addressCleaned != nil && self.conversationMessagesSection[0].rows[0].message.address != addressCleaned!.asStringUriOnly()
 				)
-				
+
 				let isFirstMessageOutgoingTmp = index <= eventLogs.count - 2
 				? addressNextCleaned != nil && addressCleaned != nil && addressNextCleaned!.asStringUriOnly() == addressCleaned!.asStringUriOnly()
 				: (
@@ -1397,9 +1410,9 @@ class ConversationViewModel: ObservableObject {
 					? true
 					: !self.conversationMessagesSection[0].rows[0].message.isOutgoing || (addressCleaned != nil && self.conversationMessagesSection[0].rows[0].message.address == addressCleaned!.asStringUriOnly())
 				)
-				
+
 				let isFirstMessageTmp = chatMessage.isOutgoing ? isFirstMessageOutgoingTmp : isFirstMessageIncomingTmp
-				
+
 				var statusTmp: Message.Status? = .sending
 				switch chatMessage.state {
 				case .InProgress:
@@ -1415,41 +1428,38 @@ class ConversationViewModel: ObservableObject {
 				default:
 					statusTmp = .sending
 				}
-				
-				var reactionsTmp: [String] = []
-				chatMessage.reactions.forEach({ chatMessageReaction in
-					reactionsTmp.append(chatMessageReaction.body)
-				})
-				
+
+				let reactionsTmp = self.reactionEmojis(in: chatMessage)
+
 				if !attachmentNameList.isEmpty {
 					attachmentNameList = String(attachmentNameList.dropFirst(2))
 				}
-				
+
 				var replyMessageTmp: ReplyMessage?
 				if chatMessage.replyMessage != nil {
 					let addressReplyCleaned = chatMessage.replyMessage?.fromAddress?.clone()
 					addressReplyCleaned?.clean()
-					
+
 					if addressReplyCleaned != nil && self.participantConversationModel.first(where: {$0.address == addressReplyCleaned!.asStringUriOnly()}) == nil {
 						self.addParticipantConversationModel(address: addressReplyCleaned!)
 					}
-					
+
 					let contentReplyText = chatMessage.replyMessage?.utf8Text ?? ""
-					
+
 					let isReplyRetracted = chatMessage.replyMessage?.isRetracted ?? false
-					
+
 					var attachmentNameReplyList: String = ""
-					
+
 					chatMessage.replyMessage?.contents.forEach { content in
 						if !content.isText, let name = content.name {
 							attachmentNameReplyList += ", \(name)"
 						}
 					}
-					
+
 					if !attachmentNameReplyList.isEmpty {
 						attachmentNameReplyList = String(attachmentNameReplyList.dropFirst(2))
 					}
-					
+
 					replyMessageTmp = ReplyMessage(
 						id: chatMessage.replyMessage?.messageId ?? UUID().uuidString,
 						address: addressReplyCleaned != nil ? addressReplyCleaned!.asStringUriOnly() : "",
@@ -1465,7 +1475,7 @@ class ConversationViewModel: ObservableObject {
 						attachments: []
 					)
 				}
-				
+
 				conversationMessagesTmp.insert(
 					EventLogMessage(
 						eventModel: EventModel(eventLog: eventLog),
@@ -1498,10 +1508,10 @@ class ConversationViewModel: ObservableObject {
 				)
 				self.addChatMessageDelegate(message: chatMessage)
 			}
-			
+
 			if let eventLogMessage = conversationMessagesTmp.last {
 				if self.conversationMessagesSection[0].rows.first?.eventModel.eventLogId != eventLogMessage.message.id {
-					
+
 					DispatchQueue.main.async {
 						Log.info("[ConversationViewModel] Get new Messages \(self.conversationMessagesSection.count)")
 						if !self.conversationMessagesSection.isEmpty
@@ -1510,16 +1520,16 @@ class ConversationViewModel: ObservableObject {
 							&& (self.conversationMessagesSection[0].rows[0].message.address == eventLogMessage.message.address) {
 							self.conversationMessagesSection[0].rows[0].message.isFirstMessage = false
 						}
-						
+
 						if self.conversationMessagesSection.isEmpty && self.sharedMainViewModel.displayedConversation != nil {
 							self.conversationMessagesSection.append(MessagesSection(date: Date(), chatRoomID: self.sharedMainViewModel.displayedConversation!.id, rows: conversationMessagesTmp))
 						} else {
 							self.conversationMessagesSection[0].rows.insert(contentsOf: conversationMessagesTmp, at: 0)
 						}
-						
+
 						if !eventLogMessage.message.isOutgoing {
 							self.displayedConversationUnreadMessagesCount = unreadMessagesCount
-							
+
 							if !self.isPlaying && !self.isRecording {
 								SoundPlayer.shared.playIncomingMessage()
 							}
@@ -1527,23 +1537,23 @@ class ConversationViewModel: ObservableObject {
 					}
 				}
 			}
-			
+
 			getHistorySize()
 		}
 	}
-	
+
 	func sendFirstMessage(eventLog: EventLog) {
 		var conversationMessagesTmp: [EventLogMessage] = []
-		
+
 		let unreadMessagesCount = self.sharedMainViewModel.displayedConversation != nil ? self.sharedMainViewModel.displayedConversation!.chatRoom.unreadMessagesCount : 0
 		var attachmentNameList: String = ""
 		var attachmentList: [Attachment] = []
 		var contentText = ""
-		
+
 		guard let chatMessage = eventLog.chatMessage else {
 			return
 		}
-		
+
 		if !chatMessage.contents.isEmpty {
 			chatMessage.contents.forEach { content in
 				if content.isText && content.name == nil {
@@ -1552,7 +1562,7 @@ class ConversationViewModel: ObservableObject {
 					if content.filePath == nil || content.filePath!.isEmpty {
 						// self.downloadContent(chatMessage: chatMessage, content: content)
 						let path = URL(string: self.getNewFilePath(name: content.name ?? ""))
-						
+
 						if path != nil {
 							let attachment =
 							Attachment(
@@ -1571,7 +1581,7 @@ class ConversationViewModel: ObservableObject {
 							let filePathSep = content.filePath!.components(separatedBy: "/Library/Images/")
 							guard filePathSep.count > 1 else { return }
 							let path = URL(string: self.getNewFilePath(name: filePathSep[1]))
-							
+
 							var typeTmp: AttachmentType = .other
 							switch content.type {
 							case "image":
@@ -1585,7 +1595,7 @@ class ConversationViewModel: ObservableObject {
 							default:
 								typeTmp = .other
 							}
-							
+
 							if path != nil {
 								let attachment =
 								Attachment(
@@ -1636,16 +1646,16 @@ class ConversationViewModel: ObservableObject {
 				}
 			}
 		}
-		
+
 		let addressCleaned = chatMessage.fromAddress?.clone()
 		addressCleaned?.clean()
-		
+
 		if addressCleaned != nil && self.participantConversationModel.first(where: {$0.address == addressCleaned!.asStringUriOnly()}) == nil {
 			self.addParticipantConversationModel(address: addressCleaned!)
 		}
-		
+
 		let isFirstMessageTmp = true
-		
+
 		var statusTmp: Message.Status? = .sending
 		switch chatMessage.state {
 		case .InProgress:
@@ -1661,41 +1671,38 @@ class ConversationViewModel: ObservableObject {
 		default:
 			statusTmp = .sending
 		}
-		
-		var reactionsTmp: [String] = []
-		chatMessage.reactions.forEach({ chatMessageReaction in
-			reactionsTmp.append(chatMessageReaction.body)
-		})
-		
+
+		let reactionsTmp = self.reactionEmojis(in: chatMessage)
+
 		if !attachmentNameList.isEmpty {
 			attachmentNameList = String(attachmentNameList.dropFirst(2))
 		}
-		
+
 		var replyMessageTmp: ReplyMessage?
 		if chatMessage.replyMessage != nil {
 			let addressReplyCleaned = chatMessage.replyMessage?.fromAddress?.clone()
 			addressReplyCleaned?.clean()
-			
+
 			if addressReplyCleaned != nil && self.participantConversationModel.first(where: {$0.address == addressReplyCleaned!.asStringUriOnly()}) == nil {
 				self.addParticipantConversationModel(address: addressReplyCleaned!)
 			}
-			
+
 			let contentReplyText = chatMessage.replyMessage?.utf8Text ?? ""
-			
+
 			let isReplyRetracted = chatMessage.replyMessage?.isRetracted ?? false
-			
+
 			var attachmentNameReplyList: String = ""
-			
+
 			chatMessage.replyMessage?.contents.forEach { content in
 				if !content.isText, let name = content.name {
 					attachmentNameReplyList += ", \(name)"
 				}
 			}
-			
+
 			if !attachmentNameReplyList.isEmpty {
 				attachmentNameReplyList = String(attachmentNameReplyList.dropFirst(2))
 			}
-			
+
 			replyMessageTmp = ReplyMessage(
 				id: chatMessage.replyMessage?.messageId ?? UUID().uuidString,
 				address: addressReplyCleaned != nil ? addressReplyCleaned!.asStringUriOnly() : "",
@@ -1711,7 +1718,7 @@ class ConversationViewModel: ObservableObject {
 				attachments: []
 			)
 		}
-		
+
 		conversationMessagesTmp.insert(
 			EventLogMessage(
 				eventModel: EventModel(eventLog: eventLog),
@@ -1743,7 +1750,7 @@ class ConversationViewModel: ObservableObject {
 			), at: 0
 		)
 		self.addChatMessageDelegate(message: chatMessage)
-		
+
 		if let eventLogMessage = conversationMessagesTmp.last {
 			DispatchQueue.main.async {
 				Log.info("[ConversationViewModel] Send first message")
@@ -1754,10 +1761,10 @@ class ConversationViewModel: ObservableObject {
 				}
 			}
 		}
-		
+
 		getHistorySize()
 	}
-	
+
 	func getEventMessage(eventLog: EventLog) {
 		let eventLogMessage = EventLogMessage(
 			eventModel: EventModel(eventLog: eventLog),
@@ -1778,7 +1785,7 @@ class ConversationViewModel: ObservableObject {
 				reactions: []
 			)
 		)
-		
+
 		DispatchQueue.main.async {
 			Log.info("[ConversationViewModel] Get event message")
 			if self.conversationMessagesSection.isEmpty && self.sharedMainViewModel.displayedConversation != nil {
@@ -1787,14 +1794,14 @@ class ConversationViewModel: ObservableObject {
 				self.conversationMessagesSection[0].rows.insert(eventLogMessage, at: 0)
 			}
 		}
-		
+
 		getHistorySize()
 	}
-	
+
 	func resetMessage() {
 		conversationMessagesSection = []
 	}
-	
+
 	func replyToMessage(index: Int, isMessageTextFocused: Binding<Bool>) {
 		if self.messageToEdit != nil {
 			self.messageToEdit = nil
@@ -1809,7 +1816,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func editMessage(chatMessage: EventLogMessage, isMessageTextFocused: Binding<Bool>) {
 		if self.messageToReply != nil {
 			self.messageToReply = nil
@@ -1824,7 +1831,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func resendMessage(chatMessage: EventLogMessage) {
 		coreContext.doOnCoreQueue { _ in
 			if let message = chatMessage.eventModel.eventLog.chatMessage {
@@ -1834,7 +1841,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func scrollToMessage(message: Message) {
 		coreContext.doOnCoreQueue { _ in
 			if message.replyMessage != nil {
@@ -1847,31 +1854,31 @@ class ConversationViewModel: ObservableObject {
 							end: self.conversationMessagesSection[0].rows.count
 						)
 						let lastEventLog = self.sharedMainViewModel.displayedConversation!.chatRoom.findEventLog(messageId: message.replyMessage!.id)
-						
+
 						var historyEvents = self.sharedMainViewModel.displayedConversation!.chatRoom.getHistoryRangeBetween(
 							firstEvent: firstEventLog!.first,
 							lastEvent: lastEventLog,
 							filters: UInt(ChatRoom.HistoryFilter([.ChatMessage, .InfoNoDevice]).rawValue)
 						)
-						
+
 						let historyEventsAfter = self.sharedMainViewModel.displayedConversation!.chatRoom.getHistoryRangeEvents(
 							begin: self.conversationMessagesSection[0].rows.count + historyEvents.count + 1,
 							end: self.conversationMessagesSection[0].rows.count + historyEvents.count + 30
 						)
-						
+
 						if lastEventLog != nil {
 							historyEvents.insert(lastEventLog!, at: 0)
 						}
-						
+
 						historyEvents.insert(contentsOf: historyEventsAfter, at: 0)
-						
+
 						var conversationMessagesTmp: [EventLogMessage] = []
-						
+
 						historyEvents.enumerated().reversed().forEach { index, eventLog in
 							var attachmentNameList: String = ""
 							var attachmentList: [Attachment] = []
 							var contentText = ""
-							
+
 							guard let chatMessage = eventLog.chatMessage else {
 								conversationMessagesTmp.insert(
 									EventLogMessage(
@@ -1896,7 +1903,7 @@ class ConversationViewModel: ObservableObject {
 								)
 								return
 							}
-							
+
 							if !chatMessage.contents.isEmpty {
 								chatMessage.contents.forEach { content in
 									if content.isText && content.name == nil {
@@ -1905,7 +1912,7 @@ class ConversationViewModel: ObservableObject {
 										if content.filePath == nil || content.filePath!.isEmpty {
 											// self.downloadContent(chatMessage: chatMessage, content: content)
 											let path = URL(string: self.getNewFilePath(name: content.name ?? ""))
-											
+
 											if path != nil {
 												let attachment =
 												Attachment(
@@ -1924,7 +1931,7 @@ class ConversationViewModel: ObservableObject {
 												let filePathSep = content.filePath!.components(separatedBy: "/Library/Images/")
 												guard filePathSep.count > 1 else { return }
 												let path = URL(string: self.getNewFilePath(name: filePathSep[1]))
-												
+
 												var typeTmp: AttachmentType = .other
 												switch content.type {
 												case "image":
@@ -1938,7 +1945,7 @@ class ConversationViewModel: ObservableObject {
 												default:
 													typeTmp = .other
 												}
-												
+
 												if path != nil {
 													let attachment =
 													Attachment(
@@ -1965,7 +1972,7 @@ class ConversationViewModel: ObservableObject {
 												guard filePathSep.count > 1 else { return }
 												let path = URL(string: self.getNewFilePath(name: filePathSep[1]))
 												let pathThumbnail = URL(string: self.generateThumbnail(name: filePathSep[1]))
-												
+
 												if path != nil && pathThumbnail != nil {
 													let attachment =
 													Attachment(
@@ -1990,25 +1997,25 @@ class ConversationViewModel: ObservableObject {
 									}
 								}
 							}
-							
+
 							let addressPrecCleaned = index > 0 ? historyEvents[index - 1].chatMessage?.fromAddress?.clone() : chatMessage.fromAddress?.clone()
 							addressPrecCleaned?.clean()
-							
+
 							let addressNextCleaned = index <= historyEvents.count - 2 ? historyEvents[index + 1].chatMessage?.fromAddress?.clone() : chatMessage.fromAddress?.clone()
 							addressNextCleaned?.clean()
-							
+
 							let addressCleaned = chatMessage.fromAddress?.clone()
 							addressCleaned?.clean()
-							
+
 							if addressCleaned != nil && self.participantConversationModel.first(where: {$0.address == addressCleaned!.asStringUriOnly()}) == nil {
 								self.addParticipantConversationModel(address: addressCleaned!)
 							}
-							
+
 							let isFirstMessageIncomingTmp = index > 0 ? addressPrecCleaned?.asStringUriOnly() != addressCleaned?.asStringUriOnly() : true
 							let isFirstMessageOutgoingTmp = index <= historyEvents.count - 2 ? addressNextCleaned?.asStringUriOnly() != addressCleaned?.asStringUriOnly() : true
-							
+
 							let isFirstMessageTmp = chatMessage.isOutgoing ? isFirstMessageOutgoingTmp : isFirstMessageIncomingTmp
-							
+
 							var statusTmp: Message.Status? = .sending
 							switch chatMessage.state {
 							case .InProgress:
@@ -2024,41 +2031,38 @@ class ConversationViewModel: ObservableObject {
 							default:
 								statusTmp = .sending
 							}
-							
-							var reactionsTmp: [String] = []
-							chatMessage.reactions.forEach({ chatMessageReaction in
-								reactionsTmp.append(chatMessageReaction.body)
-							})
-							
+
+							let reactionsTmp = self.reactionEmojis(in: chatMessage)
+
 							if !attachmentNameList.isEmpty {
 								attachmentNameList = String(attachmentNameList.dropFirst(2))
 							}
-							
+
 							var replyMessageTmp: ReplyMessage?
 							if chatMessage.replyMessage != nil {
 								let addressReplyCleaned = chatMessage.replyMessage?.fromAddress?.clone()
 								addressReplyCleaned?.clean()
-								
+
 								if addressReplyCleaned != nil && self.participantConversationModel.first(where: {$0.address == addressReplyCleaned!.asStringUriOnly()}) == nil {
 									self.addParticipantConversationModel(address: addressReplyCleaned!)
 								}
-								
+
 								let contentReplyText = chatMessage.replyMessage?.utf8Text ?? ""
-								
+
 								let isReplyRetracted = chatMessage.replyMessage?.isRetracted ?? false
-								
+
 								var attachmentNameReplyList: String = ""
-								
+
 								chatMessage.replyMessage?.contents.forEach { content in
 									if !content.isText {
 										attachmentNameReplyList += ", \(content.name!)"
 									}
 								}
-								
+
 								if !attachmentNameReplyList.isEmpty {
 									attachmentNameReplyList = String(attachmentNameReplyList.dropFirst(2))
 								}
-								
+
 								replyMessageTmp = ReplyMessage(
 									id: chatMessage.replyMessage!.messageId,
 									address: addressReplyCleaned?.asStringUriOnly() ?? "",
@@ -2074,7 +2078,7 @@ class ConversationViewModel: ObservableObject {
 									attachments: []
 								)
 							}
-							
+
 							conversationMessagesTmp.insert(
 								EventLogMessage(
 									eventModel: EventModel(eventLog: eventLog),
@@ -2104,17 +2108,17 @@ class ConversationViewModel: ObservableObject {
 									)
 								), at: 0
 							)
-							
+
 							self.addChatMessageDelegate(message: chatMessage)
 						}
-						
+
 						if !conversationMessagesTmp.isEmpty {
 							DispatchQueue.main.async {
 								if self.conversationMessagesSection[0].rows.last?.message.address == conversationMessagesTmp.last?.message.address {
 									self.conversationMessagesSection[0].rows[self.conversationMessagesSection[0].rows.count - 1].message.isFirstMessage = false
 								}
 								self.conversationMessagesSection[0].rows.append(contentsOf: conversationMessagesTmp.reversed())
-								
+
 								NotificationCenter.default.post(
 									name: NSNotification.Name(rawValue: "onScrollToIndex"),
 									object: nil,
@@ -2127,7 +2131,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func removeMessage(_ eventLog: EventLog) {
 		guard let chatMessage = eventLog.chatMessage else { return }
 		if let indexMessageEventLogId = self.conversationMessagesSection[0].rows.firstIndex(where: { $0.eventModel.eventLogId == chatMessage.messageId }) {
@@ -2139,7 +2143,41 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
+	func removeMessagesFromCurrentView(messageIds: Set<String>) {
+		guard !messageIds.isEmpty else { return }
+
+		DispatchQueue.main.async {
+			for sectionIndex in self.conversationMessagesSection.indices {
+				self.conversationMessagesSection[sectionIndex].rows.removeAll {
+					messageIds.contains($0.eventModel.eventLogId)
+				}
+
+				for rowIndex in self.conversationMessagesSection[sectionIndex].rows.indices {
+					if let replyMessageId = self.conversationMessagesSection[sectionIndex].rows[rowIndex].message.replyMessage?.id,
+					   messageIds.contains(replyMessageId) {
+						self.conversationMessagesSection[sectionIndex].rows[rowIndex].message.replyMessage = nil
+					}
+
+					let rows = self.conversationMessagesSection[sectionIndex].rows
+					let row = rows[rowIndex]
+					if row.message.isOutgoing {
+						self.conversationMessagesSection[sectionIndex].rows[rowIndex].message.isFirstMessage =
+							rowIndex == rows.count - 1 ||
+							rows[rowIndex + 1].message.address != row.message.address
+					} else {
+						self.conversationMessagesSection[sectionIndex].rows[rowIndex].message.isFirstMessage =
+							rowIndex == 0 ||
+							rows[rowIndex - 1].message.address != row.message.address
+					}
+				}
+			}
+
+			self.attachments = self.conversationMessagesSection.flatMap(\.rows).flatMap(\.message.attachments)
+			self.getHistorySize()
+		}
+	}
+
 	func sendMessage(messageText: String, audioRecorder: AudioRecorder? = nil) {
 		if self.sharedMainViewModel.displayedConversation != nil {
 			coreContext.doOnCoreQueue { _ in
@@ -2155,14 +2193,14 @@ class ConversationViewModel: ObservableObject {
 					} else {
 						message = try self.sharedMainViewModel.displayedConversation!.chatRoom.createEmptyMessage()
 					}
-					
+
 					let toSend = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
 					if !toSend.isEmpty {
 						if message != nil {
 							message!.addUtf8TextContent(text: toSend)
 						}
 					}
-					
+
 					if audioRecorder != nil {
 						do {
 							audioRecorder!.stopVoiceRecorder()
@@ -2170,7 +2208,7 @@ class ConversationViewModel: ObservableObject {
 							Log.info(
 								"[ConversationViewModel] Voice recording content created, file name is \(content.name ?? "") and duration is \(content.fileDuration)"
 							)
-							
+
 							if message != nil {
 								message!.addContent(content: content)
 							}
@@ -2179,7 +2217,7 @@ class ConversationViewModel: ObservableObject {
 						self.mediasToSend.forEach { attachment in
 							do {
 								let content = try Factory.Instance.createContent()
-								
+
 								switch attachment.type {
 								case .image:
 									content.type = "image"
@@ -2194,12 +2232,12 @@ class ConversationViewModel: ObservableObject {
 								default:
 									content.type = "file"
 								}
-								
+
 								// content.subtype = attachment.type == .plainText ? "plain" : FileUtils.getExtensionFromFileName(attachment.fileName)
 								content.subtype = attachment.full.pathExtension
-								
+
 								content.name = attachment.full.lastPathComponent
-								
+
 								if message != nil {
 									let tempPath = FileManager.default.temporaryDirectory.appendingPathComponent(attachment.full.lastPathComponent)
 									let folderURL = FileUtil.sharedContainerUrl().appendingPathComponent("Library/Images")
@@ -2209,16 +2247,16 @@ class ConversationViewModel: ObservableObject {
 										if !FileManager.default.fileExists(atPath: folderURL.path) {
 											try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
 										}
-										
+
 										if FileManager.default.fileExists(atPath: newPath.path) {
 											try FileManager.default.removeItem(atPath: newPath.path)
 										}
-										
+
 										try FileManager.default.moveItem(atPath: tempPath.path, toPath: newPath.path)
-										
+
 										content.filePath = newPath.path
 										message?.addFileContent(content: content)
-										
+
 									} catch {
 										Log.error(error.localizedDescription)
 									}
@@ -2227,18 +2265,21 @@ class ConversationViewModel: ObservableObject {
 							}
 						}
 					}
-					
-					if let message = message , !message.contents.isEmpty {
-						Log.info("[ConversationViewModel] Sending message")
-						
-						self.addChatMessageDelegate(message: message)
-						message.send()
-						
-						self.sharedMainViewModel.displayedConversation!.chatRoom.stopComposing()
-					}
-					
+
+						if let message = message , !message.contents.isEmpty {
+							Log.info("[ConversationViewModel] Sending message")
+
+							self.addChatMessageDelegate(message: message)
+							message.send()
+							DispatchQueue.main.async {
+								SoundPlayer.shared.playOutgoingMessage()
+							}
+
+							self.sharedMainViewModel.displayedConversation!.chatRoom.stopComposing()
+						}
+
 					Log.info("[ConversationViewModel] Message sent, re-setting defaults")
-					
+
 					DispatchQueue.main.async {
 						self.messageToReply = nil
 						self.messageToEdit = nil
@@ -2246,31 +2287,31 @@ class ConversationViewModel: ObservableObject {
 							self.mediasToSend.removeAll()
 						}
 					}
-					
+
 					/*
 					 isReplying.postValue(false)
 					 isFileAttachmentsListOpen.postValue(false)
 					 isParticipantsListOpen.postValue(false)
 					 isEmojiPickerOpen.postValue(false)
-					 
+
 					 if (::voiceMessageRecorder.isInitialized) {
 					 stopVoiceRecorder()
 					 }
 					 isVoiceRecording.postValue(false)
-					 
+
 					 // Warning: do not delete files
 					 val attachmentsList = arrayListOf<FileModel>()
 					 attachments.postValue(attachmentsList)
-					 
+
 					 chatMessageToReplyTo = null
 					 */
 				} catch {
-					
+
 				}
 			}
 		}
 	}
-	
+
 	func changeDisplayedChatRoom(conversationModel: ConversationModel) {
 		self.selectedMessage = nil
 		self.resetMessage()
@@ -2290,7 +2331,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func resetDisplayedChatRoom() {
 		if let displayedConversation = self.sharedMainViewModel.displayedConversation {
 			CoreContext.shared.doOnCoreQueue { core in
@@ -2306,7 +2347,7 @@ class ConversationViewModel: ObservableObject {
 						let historyEventsSizeTmp = newChatRoom.historyEventsSize
 						if self.displayedConversationHistorySize < historyEventsSizeTmp {
 							let eventLogList = newChatRoom.getHistoryRangeEvents(begin: 0, end: historyEventsSizeTmp - self.displayedConversationHistorySize)
-							
+
 							if !eventLogList.isEmpty {
 								self.getNewMessages(eventLogs: eventLogList)
 							}
@@ -2316,8 +2357,8 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
-	func downloadContent(chatMessage: ChatMessage, content: Content) {
+
+	func downloadContent(chatMessage: ChatMessage, content: Content, openWhenComplete: Bool = false) {
 		// Log.debug("[ConversationViewModel] Starting downloading content for file \(model.fileName)")
 		if self.sharedMainViewModel.displayedConversation != nil {
 			if let contentName = content.name {
@@ -2332,8 +2373,14 @@ class ConversationViewModel: ObservableObject {
 					fileURL = baseURL.appendingPathComponent("\(counter)_\(contentName)")
 					counter += 1
 				}
-				
+
 				content.filePath = fileURL.path
+				if openWhenComplete {
+					attachmentOpenRequests.insert(attachmentOpenRequestKey(
+						messageId: chatMessage.messageId,
+						contentName: contentName
+					))
+				}
 				Log.info(
 					"[ConversationViewModel] File \(contentName) will be downloaded at \(content.filePath ?? "NIL")"
 				)
@@ -2343,17 +2390,29 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
+	private func attachmentOpenRequestKey(messageId: String, contentName: String) -> String {
+		"\(messageId)|\(contentName)"
+	}
+
+	private func consumeAttachmentOpenRequest(
+		messageId: String,
+		contentName: String
+	) -> Bool {
+		let requestKey = attachmentOpenRequestKey(messageId: messageId, contentName: contentName)
+		return attachmentOpenRequests.remove(requestKey) != nil
+	}
+
 	func getNewFilePath(name: String) -> String {
 		let baseURL = FileUtil.sharedContainerUrl()
 			.appendingPathComponent("Library")
 			.appendingPathComponent("Images")
-		
+
 		let fileURL = baseURL.appendingPathComponent(name)
-		
+
 		return fileURL.absoluteString
 	}
-	
+
 	func generateThumbnail(name: String, pathThumbnail: URL? = nil) -> String {
 		do {
 			let baseURL = FileUtil.sharedContainerUrl()
@@ -2372,11 +2431,11 @@ class ConversationViewModel: ObservableObject {
 			imgGenerator.appliesPreferredTrackTransform = true
 			let cgImage = try imgGenerator.copyCGImage(at: CMTimeMake(value: 0, timescale: 1), actualTime: nil)
 			let thumbnail = UIImage(cgImage: cgImage)
-			
+
 			guard let data = thumbnail.jpegData(compressionQuality: 1) ?? thumbnail.pngData() else {
 				return ""
 			}
-			
+
 			let urlName: URL = {
 				let previewName = "preview_\(name).png"
 				if let pathThumbnail = pathThumbnail {
@@ -2385,21 +2444,21 @@ class ConversationViewModel: ObservableObject {
 					return baseURL.appendingPathComponent(previewName)
 				}
 			}()
-			
+
 			_ = try data.write(to: urlName)
-			
+
 			return urlName.absoluteString
 		} catch let error {
 			print("*** Error generating thumbnail: \(error.localizedDescription)")
 			return ""
 		}
 	}
-	
+
 	func getMessageTime(startDate: time_t) -> String {
 		let timeInterval = TimeInterval(startDate)
-		
+
 		let myNSDate = Date(timeIntervalSince1970: timeInterval)
-		
+
 		if Calendar.current.isDateInToday(myNSDate) {
 			let formatter = DateFormatter()
 			formatter.dateFormat = Locale.current.identifier == "fr_FR" ? "HH:mm" : "h:mm a"
@@ -2414,7 +2473,7 @@ class ConversationViewModel: ObservableObject {
 			return formatter.string(from: myNSDate)
 		}
 	}
-	
+
 	func getImageIMDN(status: Message.Status) -> String {
 		switch status {
 		case .sending:
@@ -2429,8 +2488,46 @@ class ConversationViewModel: ObservableObject {
 			return "warning-circle"
 		}
 	}
-	
-	func removeReaction() {
+
+	func getLabelIMDN(status: Message.Status) -> String? {
+		switch status {
+		case .received:
+			return String(localized: "conversation_message_delivered_label")
+		case .read:
+			return String(localized: "message_delivery_info_read_title")
+		case .sending, .sent, .error:
+			return nil
+		}
+	}
+
+	private func splitReactionBody(_ body: String) -> [String] {
+		body.map(String.init)
+	}
+
+	private func reactionEmojis(in message: ChatMessage) -> [String] {
+		message.reactions.flatMap { splitReactionBody($0.body) }
+	}
+
+	func hasOwnReaction(_ emoji: String, in reactionBody: String) -> Bool {
+		splitReactionBody(reactionBody).contains(emoji)
+	}
+
+	private func replacingOwnReactions(
+		in reactions: [String],
+		oldBody: String,
+		newBody: String
+	) -> [String] {
+		var updatedReactions = reactions
+		for emoji in splitReactionBody(oldBody) {
+			if let index = updatedReactions.firstIndex(of: emoji) {
+				updatedReactions.remove(at: index)
+			}
+		}
+		updatedReactions.append(contentsOf: splitReactionBody(newBody))
+		return updatedReactions
+	}
+
+	func removeReaction(emoji: String? = nil) {
 		if self.sharedMainViewModel.displayedConversation != nil {
 			coreContext.doOnCoreQueue { _ in
 				if self.selectedMessageToDisplayDetails != nil {
@@ -2438,21 +2535,29 @@ class ConversationViewModel: ObservableObject {
 					let messageToSendReaction = self.sharedMainViewModel.displayedConversation!.chatRoom.findEventLog(messageId: self.selectedMessageToDisplayDetails!.eventModel.eventLogId)?.chatMessage
 					if messageToSendReaction != nil {
 						do {
-							let reaction = try messageToSendReaction!.createReaction(utf8Reaction: "")
-							reaction.send()
-							
-							let indexMessageSelected = self.conversationMessagesSection[0].rows.firstIndex(of: self.selectedMessageToDisplayDetails!)
-							
-							var reactionsTmp: [String] = []
-							if let messageToSendReactionTmp = messageToSendReaction {
-								messageToSendReactionTmp.reactions.forEach({ chatMessageReaction in
-									reactionsTmp.append(chatMessageReaction.body)
-								})
+							let oldReactionBody = messageToSendReaction?.ownReaction?.body
+								?? self.selectedMessageToDisplayDetails!.message.ownReaction
+							var updatedOwnReactions = self.splitReactionBody(oldReactionBody)
+							if let emoji {
+								updatedOwnReactions.removeAll(where: { $0 == emoji })
+							} else {
+								updatedOwnReactions.removeAll()
 							}
-							
+							let updatedReactionBody = updatedOwnReactions.joined()
+							let reactionsTmp = self.replacingOwnReactions(
+								in: self.selectedMessageToDisplayDetails!.message.reactions,
+								oldBody: oldReactionBody,
+								newBody: updatedReactionBody
+							)
+
+							let reaction = try messageToSendReaction!.createReaction(utf8Reaction: updatedReactionBody)
+							reaction.send()
+
+							let indexMessageSelected = self.conversationMessagesSection[0].rows.firstIndex(of: self.selectedMessageToDisplayDetails!)
+
 							DispatchQueue.main.async {
 								if indexMessageSelected != nil {
-									self.conversationMessagesSection[0].rows[indexMessageSelected!].message.ownReaction = ""
+									self.conversationMessagesSection[0].rows[indexMessageSelected!].message.ownReaction = updatedReactionBody
 									self.conversationMessagesSection[0].rows[indexMessageSelected!].message.reactions = reactionsTmp
 								}
 								self.selectedMessageToDisplayDetails = nil
@@ -2466,7 +2571,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func sendReaction(emoji: String) {
 		coreContext.doOnCoreQueue { _ in
 			if self.selectedMessage != nil {
@@ -2474,21 +2579,35 @@ class ConversationViewModel: ObservableObject {
 				let messageToSendReaction = self.sharedMainViewModel.displayedConversation!.chatRoom.findEventLog(messageId: self.selectedMessage!.eventModel.eventLogId)?.chatMessage
 				if messageToSendReaction != nil {
 					do {
-						let reaction = try messageToSendReaction!.createReaction(utf8Reaction: messageToSendReaction?.ownReaction?.body == emoji ? "" : emoji)
-						reaction.send()
-						
-						let indexMessageSelected = self.conversationMessagesSection[0].rows.firstIndex(of: self.selectedMessage!)
-						
-						var reactionsTmp: [String] = []
-						if let messageToSendReactionTmp = messageToSendReaction {
-							messageToSendReactionTmp.reactions.forEach({ chatMessageReaction in
-								reactionsTmp.append(chatMessageReaction.body)
-							})
+						let oldReactionBody = messageToSendReaction?.ownReaction?.body
+							?? self.selectedMessage!.message.ownReaction
+						var updatedOwnReactions = self.splitReactionBody(oldReactionBody)
+						let isRemovingReaction = updatedOwnReactions.contains(emoji)
+						if isRemovingReaction {
+							updatedOwnReactions.removeAll(where: { $0 == emoji })
+						} else {
+							updatedOwnReactions.append(emoji)
 						}
-						
+						let updatedReactionBody = updatedOwnReactions.joined()
+						let reactionsTmp = self.replacingOwnReactions(
+							in: self.selectedMessage!.message.reactions,
+							oldBody: oldReactionBody,
+							newBody: updatedReactionBody
+						)
+
+						let reaction = try messageToSendReaction!.createReaction(utf8Reaction: updatedReactionBody)
+						reaction.send()
+						if !isRemovingReaction {
+							DispatchQueue.main.async {
+								SoundPlayer.shared.playIncomingMessage()
+							}
+						}
+
+						let indexMessageSelected = self.conversationMessagesSection[0].rows.firstIndex(of: self.selectedMessage!)
+
 						DispatchQueue.main.async {
 							if indexMessageSelected != nil {
-								self.conversationMessagesSection[0].rows[indexMessageSelected!].message.ownReaction = messageToSendReaction?.ownReaction?.body ?? ""
+								self.conversationMessagesSection[0].rows[indexMessageSelected!].message.ownReaction = updatedReactionBody
 								self.conversationMessagesSection[0].rows[indexMessageSelected!].message.reactions = reactionsTmp
 							}
 							self.selectedMessage = nil
@@ -2500,7 +2619,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func resend() {
 		coreContext.doOnCoreQueue { _ in
 			let chatMessageToResend = self.sharedMainViewModel.displayedConversation!.chatRoom.findEventLog(messageId: self.selectedMessage!.eventModel.eventLogId)?.chatMessage
@@ -2510,13 +2629,13 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func prepareBottomSheetForDeliveryStatus() {
 		self.sheetCategories.removeAll()
 		coreContext.doOnCoreQueue { _ in
 			let chatMessageToDisplay = self.sharedMainViewModel.displayedConversation!.chatRoom.findEventLog(messageId: self.selectedMessageToDisplayDetails!.eventModel.eventLogId)?.chatMessage
 			if self.selectedMessageToDisplayDetails != nil && chatMessageToDisplay != nil {
-				
+
 				let participantsImdnDisplayed = chatMessageToDisplay!.getParticipantsByImdnState(state: .Displayed)
 				var participantListDisplayed: [InnerSheetCategory] = []
 				participantsImdnDisplayed.forEach({ participantImdn in
@@ -2527,7 +2646,7 @@ class ConversationViewModel: ObservableObject {
 						}
 					}
 				})
-				
+
 				let participantsImdnDeliveredToUser = chatMessageToDisplay!.getParticipantsByImdnState(state: .DeliveredToUser)
 				var participantListDeliveredToUser: [InnerSheetCategory] = []
 				participantsImdnDeliveredToUser.forEach({ participantImdn in
@@ -2538,7 +2657,7 @@ class ConversationViewModel: ObservableObject {
 						}
 					}
 				})
-				
+
 				let participantsImdnDelivered = chatMessageToDisplay!.getParticipantsByImdnState(state: .Delivered)
 				var participantListDelivered: [InnerSheetCategory] = []
 				participantsImdnDelivered.forEach({ participantImdn in
@@ -2549,7 +2668,7 @@ class ConversationViewModel: ObservableObject {
 						}
 					}
 				})
-				
+
 				let participantsImdnNotDelivered = chatMessageToDisplay!.getParticipantsByImdnState(state: .NotDelivered)
 				var participantListNotDelivered: [InnerSheetCategory] = []
 				participantsImdnNotDelivered.forEach({ participantImdn in
@@ -2560,59 +2679,65 @@ class ConversationViewModel: ObservableObject {
 						}
 					}
 				})
-				
+
 				DispatchQueue.main.async {
 					self.sheetCategories.append(SheetCategory(name: NSLocalizedString("message_delivery_info_read_title", comment: "") + " \(participantListDisplayed.count)", innerCategory: participantListDisplayed))
 					self.sheetCategories.append(SheetCategory(name: NSLocalizedString("message_delivery_info_received_title", comment: "") + " \(participantListDeliveredToUser.count)", innerCategory: participantListDeliveredToUser))
 					self.sheetCategories.append(SheetCategory(name: NSLocalizedString("message_delivery_info_sent_title", comment: "") + " \(participantListDelivered.count)", innerCategory: participantListDelivered))
 					self.sheetCategories.append(SheetCategory(name: NSLocalizedString("message_delivery_info_error_title", comment: "") + " \(participantListNotDelivered.count)", innerCategory: participantListNotDelivered))
-					
+
 					self.isShowSelectedMessageToDisplayDetails = true
 				}
 			}
 		}
 	}
-	
+
 	func prepareBottomSheetForReactions() {
 		self.sheetCategories.removeAll()
 		coreContext.doOnCoreQueue { core in
 			let chatMessageToDisplay = self.sharedMainViewModel.displayedConversation!.chatRoom.findEventLog(messageId: self.selectedMessageToDisplayDetails!.eventModel.eventLogId)?.chatMessage
 			if self.selectedMessageToDisplayDetails != nil && chatMessageToDisplay != nil {
 				let dispatchGroup = DispatchGroup()
-				
+
 				var sheetCategoriesTmp: [SheetCategory] = []
-				
+
 				var participantList: [[InnerSheetCategory]] = [[]]
 				var reactionList: [String] = []
-				
+
 				chatMessageToDisplay!.reactions.forEach { chatMessageReaction in
 					if chatMessageReaction.fromAddress != nil {
 						dispatchGroup.enter()
 						ContactAvatarModel.getAvatarModelFromAddress(address: chatMessageReaction.fromAddress!) { avatarResult in
+							let isMe: Bool
 							if let account = core.defaultAccount,
-							   let contactAddress = account.params?.identityAddress,
-							   contactAddress.asStringUriOnly().contains(avatarResult.address) {
-								
+							   let contactAddress = account.params?.identityAddress {
+								isMe = contactAddress.asStringUriOnly().contains(avatarResult.address)
+							} else {
+								isMe = false
+							}
+
+							self.splitReactionBody(chatMessageReaction.body).forEach { emoji in
 								let innerSheetCat = InnerSheetCategory(
 									contact: avatarResult,
-									detail: chatMessageReaction.body,
-									isMe: true
+									detail: emoji,
+									isMe: isMe
 								)
-								participantList[0].insert(innerSheetCat, at: 0)
-							} else {
-								let innerSheetCat = InnerSheetCategory(contact: avatarResult, detail: chatMessageReaction.body)
-								participantList[0].append(innerSheetCat)
+								if isMe {
+									participantList[0].insert(innerSheetCat, at: 0)
+								} else {
+									participantList[0].append(innerSheetCat)
+								}
+
+								if !reactionList.contains(where: {$0 == emoji}) {
+									reactionList.append(emoji)
+								}
 							}
-							
-							if !reactionList.contains(where: {$0 == chatMessageReaction.body}) {
-								reactionList.append(chatMessageReaction.body)
-							}
-							
+
 							dispatchGroup.leave()
 						}
 					}
 				}
-				
+
 				dispatchGroup.notify(queue: .main) {
 					reactionList.forEach { reaction in
 						participantList.append([])
@@ -2622,13 +2747,13 @@ class ConversationViewModel: ObservableObject {
 							}
 						}
 					}
-					
+
 					sheetCategoriesTmp.append(SheetCategory(name: NSLocalizedString("message_reactions_info_all_title", comment: "") + " \(participantList.first!.count)", innerCategory: participantList.first!))
-					
+
 					reactionList.enumerated().forEach { index, reaction in
 						sheetCategoriesTmp.append(SheetCategory(name: reaction + " \(participantList[index + 1].count)", innerCategory: participantList[index + 1]))
 					}
-					
+
 					DispatchQueue.main.async {
 						self.sheetCategories = sheetCategoriesTmp
 						self.isShowSelectedMessageToDisplayDetails = true
@@ -2637,13 +2762,13 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func startVoiceRecordPlayer(voiceRecordPath: URL) {
 		coreContext.doOnCoreQueue { core in
 			if self.vrpManager == nil || self.vrpManager!.voiceRecordPath != voiceRecordPath {
 				self.vrpManager = VoiceRecordPlayerManager(core: core, voiceRecordPath: voiceRecordPath, isPlaying: self.isPlaying)
 			}
-			
+
 			if self.vrpManager != nil {
 				self.vrpManager!.startVoiceRecordPlayer()
 				DispatchQueue.main.async {
@@ -2652,7 +2777,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func getPositionVoiceRecordPlayer(voiceRecordPath: URL) -> Double {
 		if self.vrpManager != nil && self.vrpManager!.voiceRecordPath == voiceRecordPath {
 			return self.vrpManager!.positionVoiceRecordPlayer()
@@ -2660,7 +2785,7 @@ class ConversationViewModel: ObservableObject {
 			return 0
 		}
 	}
-	
+
 	func isPlayingVoiceRecordPlayer(voiceRecordPath: URL) -> Bool {
 		if self.vrpManager != nil && self.vrpManager!.voiceRecordPath == voiceRecordPath {
 			return true
@@ -2668,7 +2793,7 @@ class ConversationViewModel: ObservableObject {
 			return false
 		}
 	}
-	
+
 	func pauseVoiceRecordPlayer() {
 		coreContext.doOnCoreQueue { _ in
 			if self.vrpManager != nil {
@@ -2679,7 +2804,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func stopVoiceRecordPlayer() {
 		coreContext.doOnCoreQueue { _ in
 			if self.vrpManager != nil {
@@ -2690,7 +2815,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func compose(stop: Bool, cachedConversation: ConversationModel? = nil) {
 		coreContext.doOnCoreQueue { _ in
 			if let displayedConversation = self.sharedMainViewModel.displayedConversation {
@@ -2708,11 +2833,11 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func computeComposingLabel() {
 		if self.sharedMainViewModel.displayedConversation != nil {
 			let composing = self.sharedMainViewModel.displayedConversation!.chatRoom.isRemoteComposing
-			
+
 			if !composing {
 				DispatchQueue.main.async {
 					withAnimation {
@@ -2721,14 +2846,14 @@ class ConversationViewModel: ObservableObject {
 				}
 				return
 			}
-			
+
 			var composingFriends: [String] = []
 			var label = ""
-			
+
 			for address in self.sharedMainViewModel.displayedConversation!.chatRoom.composingAddresses {
 				if let addressCleaned = address.clone() {
 					addressCleaned.clean()
-					
+
 					if let avatar = self.participantConversationModel.first(where: {$0.address == addressCleaned.asStringUriOnly()}) {
 						let name = avatar.name
 						composingFriends.append(name)
@@ -2736,14 +2861,14 @@ class ConversationViewModel: ObservableObject {
 					}
 				}
 			}
-			
+
 			if !composingFriends.isEmpty {
 				label = String(label.dropLast(2))
-				
+
 				let format = composingFriends.count > 1
 				? String(format: NSLocalizedString("conversation_composing_label_multiple", comment: ""), label)
 				: String(format: NSLocalizedString("conversation_composing_label_single", comment: ""), label)
-				
+
 				DispatchQueue.main.async {
 					withAnimation {
 						self.composingLabel = format
@@ -2758,7 +2883,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func parseConferenceInvite(content: Content) -> MessageConferenceInfo? {
 		var meetingConferenceUriTmp: String = ""
 		var meetingSubjectTmp: String = ""
@@ -2769,48 +2894,48 @@ class ConversationViewModel: ObservableObject {
 		var meetingDayTmp: String = ""
 		var meetingDayNumberTmp: String = ""
 		var meetingParticipantsTmp: String = ""
-		
+
 		if let conferenceInfo = try? Factory.Instance.createConferenceInfoFromIcalendarContent(content: content) {
-			
+
 			if let conferenceAddress = conferenceInfo.uri {
 				let conferenceUri = conferenceAddress.asStringUriOnly()
 				Log.info("Found conference info with URI [\(conferenceUri)] and subject [\(conferenceInfo.subject ?? "")]")
 				meetingConferenceUriTmp = conferenceAddress.asStringUriOnly()
 				meetingSubjectTmp = conferenceInfo.subject ?? ""
 				meetingDescriptionTmp = conferenceInfo.description ?? ""
-				
+
 				if conferenceInfo.state == .Updated {
 					meetingStateTmp = .updated
 				} else if conferenceInfo.state == .Cancelled {
 					meetingStateTmp = .cancelled
 				}
-				
+
 				let timestamp = conferenceInfo.dateTime
 				let duration = conferenceInfo.duration
-				
+
 				let timeInterval = TimeInterval(timestamp)
 				let dateTmp = Date(timeIntervalSince1970: timeInterval)
 				let dateFormatter = DateFormatter()
 				dateFormatter.dateStyle = .full
 				dateFormatter.timeStyle = .none
-				
+
 				meetingDateTmp = dateFormatter.string(from: dateTmp).capitalized
-				
+
 				let timeFormatter = DateFormatter()
 				timeFormatter.dateFormat = Locale.current.identifier == "fr_FR" ? "HH:mm" : "h:mm a"
 				let timeTmp = timeFormatter.string(from: dateTmp)
-				
+
 				let timeBisInterval = TimeInterval(timestamp + (Int(duration) * 60))
 				let timeBis = Date(timeIntervalSince1970: timeBisInterval)
 				let endTime = timeFormatter.string(from: timeBis)
-				
+
 				meetingTimeTmp = "\(timeTmp) - \(endTime)"
-				
+
 				meetingDayTmp = dateTmp.formatted(Date.FormatStyle().weekday(.abbreviated)).capitalized
 				meetingDayNumberTmp = dateTmp.formatted(Date.FormatStyle().day(.defaultDigits))
-				
+
 				meetingParticipantsTmp = String(conferenceInfo.participantInfos.count) + " participant" + (conferenceInfo.participantInfos.count > 1 ? "s" : "")
-				
+
 				if !meetingConferenceUriTmp.isEmpty {
 					return MessageConferenceInfo(
 						id: UUID(),
@@ -2827,10 +2952,10 @@ class ConversationViewModel: ObservableObject {
 				}
 			}
 		}
-		
+
 		return nil
 	}
-	
+
 	func joinMeetingInvite(addressUri: String) {
 		coreContext.doOnCoreQueue { _ in
 			if let address = try? Factory.Instance.createAddress(addr: addressUri) {
@@ -2838,12 +2963,12 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func setEphemeralTime(lifetimeString: String) {
 		coreContext.doOnCoreQueue { _ in
 			if self.sharedMainViewModel.displayedConversation != nil {
 				var lifetime: Int = 0
-				
+
 				switch lifetimeString {
 				case NSLocalizedString("conversation_ephemeral_messages_duration_one_minute", comment: ""):
 					lifetime = 60
@@ -2858,7 +2983,7 @@ class ConversationViewModel: ObservableObject {
 				default:
 					lifetime = 0
 				}
-				
+
 				if lifetime == 0 {
 					DispatchQueue.main.async {
 						self.sharedMainViewModel.displayedConversation!.isEphemeral = false
@@ -2872,15 +2997,15 @@ class ConversationViewModel: ObservableObject {
 					self.sharedMainViewModel.displayedConversation!.chatRoom.ephemeralEnabled = true
 					self.sharedMainViewModel.displayedConversation!.chatRoom.ephemeralLifetime = lifetime
 				}
-				
+
 				self.getEphemeralTime()
 			}
 		}
 	}
-	
+
 	func getEphemeralTime() {
 		if self.sharedMainViewModel.displayedConversation != nil {
-			
+
 			let lifetime = self.sharedMainViewModel.displayedConversation!.chatRoom.ephemeralLifetime
 			DispatchQueue.main.async {
 				switch lifetime {
@@ -2906,7 +3031,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func getParticipants() {
 		self.participants = []
 		var list: [SelectedAddressModel] = []
@@ -2917,19 +3042,19 @@ class ConversationViewModel: ObservableObject {
 					Log.info("\(ConversationViewModel.TAG) Participant \(found.address.asStringUriOnly()) already in list, skipping")
 					continue
 				}
-				
+
 				if self.sharedMainViewModel.displayedConversation!.chatRoom.me != nil && self.sharedMainViewModel.displayedConversation!.chatRoom.me!.address != nil && !self.sharedMainViewModel.displayedConversation!.chatRoom.me!.address!.weakEqual(address2: addr!) {
 					list.append(SelectedAddressModel(addr: addr!, avModel: participant))
 					Log.info("\(ConversationViewModel.TAG) Added participant \(addr!.asStringUriOnly())")
 				}
 			}
 		}
-		
+
 		self.participants = list
-		
+
 		Log.info("\(ConversationViewModel.TAG) \(list.count) participants added to chat room")
 	}
-	
+
 	func addParticipants(participantsToAdd: [SelectedAddressModel]) {
 		var list: [SelectedAddressModel] = []
 		for selectedAddr in participantsToAdd {
@@ -2937,16 +3062,16 @@ class ConversationViewModel: ObservableObject {
 				Log.info("\(ConversationViewModel.TAG) Participant \(found.address.asStringUriOnly()) already in list, skipping")
 				continue
 			}
-			
+
 			list.append(selectedAddr)
 			Log.info("\(ConversationViewModel.TAG) Added participant \(selectedAddr.address.asStringUriOnly())")
 		}
-		
+
 		let participantsAddress = self.sharedMainViewModel.displayedConversation!.chatRoom.participants.map { $0.address?.asStringUriOnly() }
 		let listAddress = list.map { $0.address.asStringUriOnly() }
-		
+
 		let differences = participantsAddress.difference(from: listAddress)
-		
+
 		if !differences.isEmpty {
 			let differenceAddresses = differences.compactMap { change -> String? in
 				switch change {
@@ -2954,11 +3079,11 @@ class ConversationViewModel: ObservableObject {
 					return element
 				}
 			}
-			
+
 			let filteredParticipants = self.sharedMainViewModel.displayedConversation!.chatRoom.participants.filter { participant in
 				differenceAddresses.contains(participant.address!.asStringUriOnly())
 			}
-			
+
 			coreContext.doOnCoreQueue { _ in
 				_ = self.sharedMainViewModel.displayedConversation!.chatRoom.addParticipants(addresses: list.map { $0.address })
 				self.sharedMainViewModel.displayedConversation!.chatRoom.removeParticipants(participants: filteredParticipants)
@@ -2968,41 +3093,41 @@ class ConversationViewModel: ObservableObject {
 				_ = self.sharedMainViewModel.displayedConversation!.chatRoom.addParticipants(addresses: list.map { $0.address })
 			}
 		}
-		
+
 		Log.info("\(ConversationViewModel.TAG) \(list.count) participants added to chat room")
 	}
-	
+
 	func toggleAdminRights(address: String) {
 		if self.sharedMainViewModel.displayedConversation != nil {
 			coreContext.doOnCoreQueue { _ in
 				if let participant = self.sharedMainViewModel.displayedConversation!.chatRoom.participants.first(where: {$0.address?.asStringUriOnly() == address}) {
 					self.sharedMainViewModel.displayedConversation!.chatRoom.setParticipantAdminStatus(participant: participant, isAdmin: !participant.isAdmin)
 				}
-				
+
 			}
 		}
 	}
-	
+
 	func getAttachmentIndex(attachment: Attachment) -> Int {
 		return self.attachments.firstIndex(where: {$0.id == attachment.id}) ?? -1
 	}
-	
+
 	func deleteMessage() {
 		coreContext.doOnCoreQueue { _ in
 			if let displayedConversation = self.sharedMainViewModel.displayedConversation,
 			   let selectedMessage = self.selectedMessage,
 			   let chatMessage = selectedMessage.eventModel.eventLog.chatMessage {
-				
+
 				let indexReplyMessage = self.conversationMessagesSection[0].rows.firstIndex(where: {$0.message.replyMessage?.id == chatMessage.messageId})
 				displayedConversation.chatRoom.deleteMessage(message: chatMessage)
-				
+
 				displayedConversation.getContentTextMessage(chatRoom: displayedConversation.chatRoom)
-				
+
 				DispatchQueue.main.async {
 					if let sectionIndex = self.conversationMessagesSection.firstIndex(where: { $0.chatRoomID == displayedConversation.id }),
 					   let rowIndex = self.conversationMessagesSection[sectionIndex].rows.firstIndex(of: selectedMessage) {
 						self.conversationMessagesSection[sectionIndex].rows.remove(at: rowIndex)
-						
+
 						if indexReplyMessage != nil {
 							self.conversationMessagesSection[0].rows[indexReplyMessage!].message.replyMessage = nil
 						}
@@ -3013,7 +3138,7 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func deleteMessageForEveryone(){
 		coreContext.doOnCoreQueue { _ in
 			if let displayedConversation = self.sharedMainViewModel.displayedConversation,
@@ -3026,16 +3151,16 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	func searchChatMessage(direction: SearchDirection, textToSearch: String) {
 		let textToSearch = textToSearch.trimmingCharacters(in: .whitespacesAndNewlines)
 		if let displayedConversation = self.sharedMainViewModel.displayedConversation {
 			CoreContext.shared.doOnCoreQueue { core in
 				if let match = displayedConversation.chatRoom.searchChatMessageByText(text: textToSearch, from: self.latestMatch?.eventModel.eventLog ?? nil, direction: direction) {
-					
+
 					Log.info("\(ConversationViewModel.TAG) Found result \(match.chatMessage?.messageId ?? "No message id") while looking up for message with text \(textToSearch) in direction \(direction) starting from message \(self.latestMatch?.eventModel.eventLog.chatMessage?.messageId ?? "No message id")"
 					)
-					
+
 					if let sectionIndex = self.conversationMessagesSection.firstIndex(where: {
 						$0.chatRoomID == displayedConversation.id
 					}),
@@ -3043,16 +3168,16 @@ class ConversationViewModel: ObservableObject {
 						   $0.eventModel.eventLogId == match.chatMessage?.messageId
 					   }) {
 						self.latestMatch = self.conversationMessagesSection[sectionIndex].rows[rowIndex]
-						
+
 						Log.info("\(ConversationViewModel.TAG) Found result is already in history, no need to load more history")
-						
+
 						DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
 							self.searchText = textToSearch
 							self.highlightedMessageID = match.chatMessage?.messageId
-							
+
 							NotificationCenter.default.post(name: NSNotification.Name(rawValue: "onScrollToIndex"), object: nil, userInfo: ["index": rowIndex, "animated": true])
 						}
-						
+
 						DispatchQueue.main.async {
 							self.canSearchDown = true
 						}
@@ -3061,14 +3186,14 @@ class ConversationViewModel: ObservableObject {
 							self.searchInProgress = true
 							self.canSearchDown = true
 						}
-						
+
 						Log.info("\(ConversationViewModel.TAG) Found result isn't in currently loaded history, loading missing events")
 						self.loadMessagesUpTo(targetEvent: match, textToSearch: textToSearch)
 					}
 				} else {
 					Log.info("\(ConversationViewModel.TAG) No match found while looking up for message with text \(textToSearch) in direction \(direction) starting from message \(self.latestMatch?.eventModel.eventLog.chatMessage?.messageId ?? "No message id")"
 					)
-					
+
 					if self.latestMatch == nil {
 						DispatchQueue.main.async {
 							ToastViewModel.shared.show("Failed_search_no_match_found")
@@ -3093,41 +3218,41 @@ class ConversationViewModel: ObservableObject {
 			}
 		}
 	}
-	
+
 	private func loadMessagesUpTo(targetEvent: EventLog, textToSearch: String) {
 		if self.conversationMessagesSection[0].rows.last != nil {
 			let firstEventLog = self.sharedMainViewModel.displayedConversation?.chatRoom.getHistoryRangeEvents(
 				begin: self.conversationMessagesSection[0].rows.count - 1,
 				end: self.conversationMessagesSection[0].rows.count
 			)
-			
+
 			if let chatMessageTmp = targetEvent.chatMessage {
 				let lastEventLog = self.sharedMainViewModel.displayedConversation!.chatRoom.findEventLog(messageId: chatMessageTmp.messageId)
-				
+
 				var historyEvents = self.sharedMainViewModel.displayedConversation!.chatRoom.getHistoryRangeBetween(
 					firstEvent: firstEventLog!.first,
 					lastEvent: lastEventLog,
 					filters: UInt(ChatRoom.HistoryFilter([.ChatMessage, .InfoNoDevice]).rawValue)
 				)
-				
+
 				let historyEventsAfter = self.sharedMainViewModel.displayedConversation!.chatRoom.getHistoryRangeEvents(
 					begin: self.conversationMessagesSection[0].rows.count + historyEvents.count + 1,
 					end: self.conversationMessagesSection[0].rows.count + historyEvents.count + 30
 				)
-				
+
 				if lastEventLog != nil {
 					historyEvents.insert(lastEventLog!, at: 0)
 				}
-				
+
 				historyEvents.insert(contentsOf: historyEventsAfter, at: 0)
-				
+
 				var conversationMessagesTmp: [EventLogMessage] = []
-				
+
 				historyEvents.enumerated().reversed().forEach { index, eventLog in
 					var attachmentNameList: String = ""
 					var attachmentList: [Attachment] = []
 					var contentText = ""
-					
+
 					guard let chatMessage = eventLog.chatMessage else {
 						conversationMessagesTmp.insert(
 							EventLogMessage(
@@ -3152,7 +3277,7 @@ class ConversationViewModel: ObservableObject {
 						)
 						return
 					}
-					
+
 					if !chatMessage.contents.isEmpty {
 						chatMessage.contents.forEach { content in
 							if content.isText && content.name == nil {
@@ -3161,7 +3286,7 @@ class ConversationViewModel: ObservableObject {
 								if content.filePath == nil || content.filePath!.isEmpty {
 									// self.downloadContent(chatMessage: chatMessage, content: content)
 									let path = URL(string: self.getNewFilePath(name: content.name ?? ""))
-									
+
 									if path != nil {
 										let attachment =
 										Attachment(
@@ -3181,7 +3306,7 @@ class ConversationViewModel: ObservableObject {
 										guard filePathSep.count > 1 else { return }
 										let path = URL(string: self.getNewFilePath(name: filePathSep[1]))
 										var typeTmp: AttachmentType = .other
-										
+
 										switch content.type {
 										case "image":
 											typeTmp = (content.name?.lowercased().hasSuffix("gif"))! ? .gif : .image
@@ -3194,7 +3319,7 @@ class ConversationViewModel: ObservableObject {
 										default:
 											typeTmp = .other
 										}
-										
+
 										if path != nil {
 											let attachment =
 											Attachment(
@@ -3221,7 +3346,7 @@ class ConversationViewModel: ObservableObject {
 										guard filePathSep.count > 1 else { return }
 										let path = URL(string: self.getNewFilePath(name: filePathSep[1]))
 										let pathThumbnail = URL(string: self.generateThumbnail(name: filePathSep[1]))
-										
+
 										if path != nil && pathThumbnail != nil {
 											let attachment =
 											Attachment(
@@ -3246,27 +3371,27 @@ class ConversationViewModel: ObservableObject {
 							}
 						}
 					}
-					
+
 					let addressPrecCleaned = index > 0 ? historyEvents[index - 1].chatMessage?.fromAddress?.clone() : chatMessage.fromAddress?.clone()
 					addressPrecCleaned?.clean()
-					
+
 					let addressNextCleaned = index <= historyEvents.count - 2
 					? historyEvents[index + 1].chatMessage?.fromAddress?.clone()
 					: self.conversationMessagesSection[0].rows.last?.eventModel.eventLog.chatMessage?.fromAddress?.clone()
 					addressNextCleaned?.clean()
-					
+
 					let addressCleaned = chatMessage.fromAddress?.clone()
 					addressCleaned?.clean()
-					
+
 					if addressCleaned != nil && self.participantConversationModel.first(where: {$0.address == addressCleaned!.asStringUriOnly()}) == nil {
 						self.addParticipantConversationModel(address: addressCleaned!)
 					}
-					
+
 					let isFirstMessageIncomingTmp = index > 0 ? addressPrecCleaned?.asStringUriOnly() != addressCleaned?.asStringUriOnly() : true
 					let isFirstMessageOutgoingTmp = addressNextCleaned?.asStringUriOnly() != addressCleaned?.asStringUriOnly()
-					
+
 					let isFirstMessageTmp = chatMessage.isOutgoing ? isFirstMessageOutgoingTmp : isFirstMessageIncomingTmp
-					
+
 					var statusTmp: Message.Status? = .sending
 					switch chatMessage.state {
 					case .InProgress:
@@ -3282,41 +3407,38 @@ class ConversationViewModel: ObservableObject {
 					default:
 						statusTmp = .sending
 					}
-					
-					var reactionsTmp: [String] = []
-					chatMessage.reactions.forEach({ chatMessageReaction in
-						reactionsTmp.append(chatMessageReaction.body)
-					})
-					
+
+					let reactionsTmp = self.reactionEmojis(in: chatMessage)
+
 					if !attachmentNameList.isEmpty {
 						attachmentNameList = String(attachmentNameList.dropFirst(2))
 					}
-					
+
 					var replyMessageTmp: ReplyMessage?
 					if chatMessage.replyMessage != nil {
 						let addressReplyCleaned = chatMessage.replyMessage?.fromAddress?.clone()
 						addressReplyCleaned?.clean()
-						
+
 						if addressReplyCleaned != nil && self.participantConversationModel.first(where: {$0.address == addressReplyCleaned!.asStringUriOnly()}) == nil {
 							self.addParticipantConversationModel(address: addressReplyCleaned!)
 						}
-						
+
 						let contentReplyText = chatMessage.replyMessage?.utf8Text ?? ""
-						
+
 						let isReplyRetracted = chatMessage.replyMessage?.isRetracted ?? false
-						
+
 						var attachmentNameReplyList: String = ""
-						
+
 						chatMessage.replyMessage?.contents.forEach { content in
 							if !content.isText {
 								attachmentNameReplyList += ", \(content.name!)"
 							}
 						}
-						
+
 						if !attachmentNameReplyList.isEmpty {
 							attachmentNameReplyList = String(attachmentNameReplyList.dropFirst(2))
 						}
-						
+
 						replyMessageTmp = ReplyMessage(
 							id: chatMessage.replyMessage!.messageId,
 							address: addressReplyCleaned?.asStringUriOnly() ?? "",
@@ -3332,7 +3454,7 @@ class ConversationViewModel: ObservableObject {
 							attachments: []
 						)
 					}
-					
+
 					conversationMessagesTmp.insert(
 						EventLogMessage(
 							eventModel: EventModel(eventLog: eventLog),
@@ -3362,23 +3484,23 @@ class ConversationViewModel: ObservableObject {
 							)
 						), at: 0
 					)
-					
+
 					self.addChatMessageDelegate(message: chatMessage)
 				}
-				
+
 				DispatchQueue.main.async {
 					self.searchInProgress = false
-					
-					
+
+
 					guard !conversationMessagesTmp.isEmpty else { return }
-					
+
 					if let lastRow = self.conversationMessagesSection[0].rows.last,
 					   lastRow.message.address == conversationMessagesTmp.last?.message.address {
 						self.conversationMessagesSection[0].rows[self.conversationMessagesSection[0].rows.count - 1].message.isFirstMessage = false
 					}
-					
+
 					self.conversationMessagesSection[0].rows.append(contentsOf: conversationMessagesTmp.reversed())
-					
+
 					if self.conversationMessagesSection[0].rows.count > historyEventsAfter.count {
 						self.targetIndex = self.conversationMessagesSection[0].rows.count - historyEventsAfter.count - 1
 						self.searchText = textToSearch
@@ -3410,15 +3532,15 @@ class VoiceRecordPlayerManager {
 	private var voiceRecordAudioFocusRequest: AVAudioSession?
 	//private var voiceRecordPlayerPosition: Double = 0
 	//private var voiceRecordingDuration: TimeInterval = 0
-	
+
 	@State var isPlaying: Bool
-	
+
 	init(core: Core, voiceRecordPath: URL, isPlaying: Bool) {
 		self.core = core
 		self.voiceRecordPath = voiceRecordPath
 		self.isPlaying = isPlaying
 	}
-	
+
 	private func initVoiceRecordPlayer() {
 		print("Creating player for voice record")
 		do {
@@ -3426,10 +3548,10 @@ class VoiceRecordPlayerManager {
 		} catch {
 			print("Couldn't create local player!")
 		}
-		
+
 		print("Voice record player created")
 		print("Opening voice record file [\(voiceRecordPath.absoluteString)]")
-		
+
 		do {
 			try voiceRecordPlayer!.open(filename: String(voiceRecordPath.absoluteString.dropFirst(7)))
 			print("Player opened file at [\(voiceRecordPath.absoluteString)]")
@@ -3437,7 +3559,7 @@ class VoiceRecordPlayerManager {
 			print("Player failed to open file at [\(voiceRecordPath.absoluteString)]")
 		}
 	}
-	
+
 	func startVoiceRecordPlayer() {
 		if voiceRecordAudioFocusRequest == nil {
 			voiceRecordAudioFocusRequest = AVAudioSession.sharedInstance()
@@ -3449,18 +3571,18 @@ class VoiceRecordPlayerManager {
 				}
 			}
 		}
-		
+
 		if isPlayerClosed() {
 			print("Player closed, let's open it first")
 			initVoiceRecordPlayer()
-			
+
 			if voiceRecordPlayer!.state == .Closed {
 				print("It seems the player fails to open the file, abort playback")
 				// Handle the failure (e.g. show a toast)
 				return
 			}
 		}
-		
+
 		do {
 			self.isPlaying = true
 			try voiceRecordPlayer!.start()
@@ -3469,7 +3591,7 @@ class VoiceRecordPlayerManager {
 			print("Player failed to start voice recording")
 		}
 	}
-	
+
 	func positionVoiceRecordPlayer() -> Double {
 		if !isPlayerClosed() {
 			return Double(voiceRecordPlayer!.currentPosition) / Double(voiceRecordPlayer!.duration) * 100
@@ -3477,7 +3599,7 @@ class VoiceRecordPlayerManager {
 			return 0.0
 		}
 	}
-	
+
 	func pauseVoiceRecordPlayer() {
 		if !isPlayerClosed() {
 			self.isPlaying = false
@@ -3485,11 +3607,11 @@ class VoiceRecordPlayerManager {
 			print("Pausing voice record")
 		}
 	}
-	
+
 	private func isPlayerClosed() -> Bool {
 		return voiceRecordPlayer == nil || voiceRecordPlayer?.state == .Closed
 	}
-	
+
 	func stopVoiceRecordPlayer() {
 		if !isPlayerClosed() {
 			self.isPlaying = false
@@ -3498,28 +3620,28 @@ class VoiceRecordPlayerManager {
 			voiceRecordPlayer?.close()
 			print("Stopping voice record")
 		}
-		
+
 		if let request = voiceRecordAudioFocusRequest {
 			try? request.setActive(false)
 			voiceRecordAudioFocusRequest = nil
 		}
 	}
-	
+
 	func seekVoiceRecordPlayer(percent: Double) {
 		guard !isPlayerClosed(),
 			  let player = voiceRecordPlayer,
 			  player.duration > 0 else { return }
-		
+
 		let clamped = max(0, min(percent, 100))
-		
+
 		let ratio = clamped / 100.0
-		
+
 		let timeMs = Int(Double(player.duration) * ratio)
 
 		print("Seek voice record to \(clamped)% (\(timeMs) ms)")
 		try? player.seek(timeMs: timeMs)
 	}
-	
+
 	func getSpeakerSoundCard(core: Core) -> String? {
 		var speakerCard: String? = nil
 		var earpieceCard: String? = nil
@@ -3534,7 +3656,7 @@ class VoiceRecordPlayerManager {
 		}
 		return speakerCard != nil ? speakerCard : earpieceCard
 	}
-	
+
 	func changeRouteToSpeaker() {
 		core.outputAudioDevice = core.audioDevices.first { $0.type == AudioDevice.Kind.Speaker }
 		UIDevice.current.isProximityMonitoringEnabled = false
@@ -3549,19 +3671,19 @@ class AudioRecorder: NSObject, ObservableObject {
 	@Published var audioFilenameAAC: URL?
 	@Published var recordingTime: TimeInterval = 0
 	@Published var soundPower: Float = 0
-	
+
 	var timer: Timer?
-	
+
 	func startRecording() {
 		recordingSession = AVAudioSession.sharedInstance()
 		CoreContext.shared.doOnCoreQueue { core in
 			core.activateAudioSession(activated: true)
 		}
-		
+
 		if recordingSession != nil {
 			do {
 				try configureAudio(.recording)
-				
+
 				recordingSession!.requestRecordPermission { allowed in
 					if allowed {
 						self.initVoiceRecorder()
@@ -3574,28 +3696,28 @@ class AudioRecorder: NSObject, ObservableObject {
 			}
 		}
 	}
-	
+
 	private func initVoiceRecorder() {
 		CoreContext.shared.doOnCoreQueue { core in
 			Log.info("[ConversationViewModel] [AudioRecorder] Creating voice message recorder")
 			let recorderParams = try? core.createRecorderParams()
 			if recorderParams != nil {
 				recorderParams!.fileFormat = MediaFileFormat.Mkv
-				
+
 				let recordingAudioDevice = self.getAudioRecordingDeviceIdForVoiceMessage()
 				recorderParams!.audioDevice = recordingAudioDevice
 				Log.info(
 					"[ConversationViewModel] [AudioRecorder] Using device \(recorderParams!.audioDevice?.id ?? "Error id") to make the voice message recording"
 				)
-				
+
 				self.linphoneAudioRecorder = try? core.createRecorder(params: recorderParams!)
 				Log.info("[ConversationViewModel] [AudioRecorder] Voice message recorder created")
-				
+
 				self.startVoiceRecorder()
 			}
 		}
 	}
-	
+
 	func startVoiceRecorder() {
 		switch linphoneAudioRecorder.state {
 		case .Running:
@@ -3613,37 +3735,37 @@ class AudioRecorder: NSObject, ObservableObject {
 			default:
 				extensionFileFormat = "wav"
 			}
-			
+
 			let tempFileName = "voice-recording-\(Int(Date().timeIntervalSince1970)).\(extensionFileFormat)"
 			audioFilename = FileUtil.sharedContainerUrl().appendingPathComponent("Library/Images").appendingPathComponent(tempFileName)
-			
+
 			if audioFilename != nil {
 				Log.warn("[ConversationViewModel] [AudioRecorder] Recorder is closed, starting recording in \(audioFilename!.absoluteString)")
 				try? linphoneAudioRecorder.open(file: String(audioFilename!.absoluteString.dropFirst(7)))
 				try? linphoneAudioRecorder.start()
 			}
-			
+
 			startTimer()
-			
+
 			DispatchQueue.main.async {
 				self.isRecording = true
 			}
 		}
 	}
-	
+
 	func stopVoiceRecorder() {
 		if linphoneAudioRecorder.state == .Running {
 			Log.info("[ConversationViewModel] [AudioRecorder] Closing voice recorder")
 			try? linphoneAudioRecorder.pause()
 			linphoneAudioRecorder.close()
 		}
-		
+
 		stopTimer()
-		
+
 		DispatchQueue.main.async {
 			self.isRecording = false
 		}
-		
+
 		if let request = recordingSession {
 			Log.info("[ConversationViewModel] [AudioRecorder] Releasing voice recording audio focus request")
 			try? request.setActive(false)
@@ -3653,7 +3775,7 @@ class AudioRecorder: NSObject, ObservableObject {
 			}
 		}
 	}
-	
+
 	func startTimer() {
 		DispatchQueue.main.async {
 			self.recordingTime = 0
@@ -3669,24 +3791,24 @@ class AudioRecorder: NSObject, ObservableObject {
 			}
 		}
 	}
-	
+
 	func stopTimer() {
 		self.timer?.invalidate()
 		self.timer = nil
 	}
-	
+
 	func updateSoundPower() {
 		let soundPowerTmp = linphoneAudioRecorder.captureVolume * 1000	// Capture sound power
 		soundPower = soundPowerTmp < 10 ? 0 : (soundPowerTmp > 100 ? 100 : (soundPowerTmp - 10))
 	}
-	
+
 	func getAudioRecordingDeviceIdForVoiceMessage() -> AudioDevice? {
 		// In case no headset/hearing aid/bluetooth is connected, use microphone sound card
 		// If none are available, default one will be used
 		var headsetCard: AudioDevice?
 		var bluetoothCard: AudioDevice?
 		var microphoneCard: AudioDevice?
-		
+
 		CoreContext.shared.doOnCoreQueue { core in
 			for device in core.audioDevices {
 				if device.hasCapability(capability: .CapabilityRecord) {
@@ -3703,10 +3825,10 @@ class AudioRecorder: NSObject, ObservableObject {
 				}
 			}
 		}
-		
+
 		Log.info("Found headset/headphones/hearingAid sound card [\(String(describing: headsetCard))], "
 				 + "bluetooth sound card [\(String(describing: bluetoothCard))] and microphone card [\(String(describing: microphoneCard))]")
-		
+
 		return headsetCard ?? bluetoothCard ?? microphoneCard
 	}
 }

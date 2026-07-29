@@ -44,6 +44,7 @@
 "account_settings_enable_ice_title" = "Enable ICE";
 "account_settings_enable_turn_title" = "Enable TURN";
 "account_settings_expire_title" = "Expire (in seconds)";
+"account_settings_e2e_encryption_enabled_title" = "Enable E2E encryption";
 "account_settings_im_encryption_mandatory_title" = "IM encryption mandatory";
 "account_settings_lime_server_url_title" = "E2E encryption keys server URL";
 "account_settings_mwi_uri_title" = "MWI server URI (Message Waiting Indicator)";
@@ -232,6 +233,7 @@
 "conversation_dialog_subject_hint" = "Conversation subject";
 "conversation_editing_message_title" = "Message being edited";
 "conversation_message_edited_label" = "Edited";
+"conversation_message_delivered_label" = "Delivered";
 "conversation_dialog_delete_chat_message_title" = "Delete this message?";
 "conversation_dialog_delete_locally_label" = "Delete for me";
 "conversation_dialog_delete_for_everyone_label" = "Delete for everyone";

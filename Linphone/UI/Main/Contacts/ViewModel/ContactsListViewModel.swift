@@ -244,30 +244,33 @@ class ContactsListViewModel: ObservableObject {
 	}
 	
 	func deleteSelectedContact() {
+		guard let contact = selectedFriendToDelete ?? SharedMainViewModel.shared.displayedFriend else {
+			return
+		}
+
+		deleteContact(contact)
+	}
+
+	func deleteContact(_ contact: ContactAvatarModel) {
+		guard !contact.isReadOnly, let friend = contact.friend else {
+			return
+		}
+
 		CoreContext.shared.doOnCoreQueue { core in
-			if self.selectedFriendToDelete != nil && self.selectedFriendToDelete!.friend != nil {
-				if SharedMainViewModel.shared.displayedFriend != nil {
-					DispatchQueue.main.async {
-						withAnimation {
-							SharedMainViewModel.shared.displayedFriend = nil
-						}
-					}
-				}
-				self.selectedFriendToDelete!.friend!.remove()
-				
-				DispatchQueue.main.async {
-					ToastViewModel.shared.show("Success_remove_contact")
-				}
-			} else if SharedMainViewModel.shared.displayedFriend != nil {
+			if SharedMainViewModel.shared.displayedFriend?.id == contact.id {
 				DispatchQueue.main.async {
 					withAnimation {
 						SharedMainViewModel.shared.displayedFriend = nil
 					}
-					ToastViewModel.shared.show("Success_remove_contact")
 				}
-				SharedMainViewModel.shared.displayedFriend!.friend!.remove()
 			}
 			
+			friend.remove()
+
+			DispatchQueue.main.async {
+				ToastViewModel.shared.show("Success_remove_contact")
+			}
+
 			MagicSearchSingleton.shared.searchForContacts()
 		}
 	}

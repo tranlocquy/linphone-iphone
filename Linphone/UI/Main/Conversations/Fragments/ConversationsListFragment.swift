@@ -43,6 +43,15 @@ struct ConversationsListFragment: View {
 						showingSheet: $showingSheet,
 						text: $text
 					)
+					.swipeActions(edge: .trailing, allowsFullSwipe: true) {
+						Button(role: .destructive) {
+							conversation.deleteChatRoom()
+							SharedMainViewModel.shared.displayedConversation = nil
+						} label: {
+							Image(systemName: "trash")
+								.accessibilityLabel(Text("conversation_action_delete"))
+						}
+					}
 				}
 				
 				if !conversationsListViewModel.currentFilter.isEmpty {
@@ -340,6 +349,9 @@ struct ConversationRow: View {
 			conversationsListViewModel.changeDisplayedChatRoom(conversationModel: conversation)
 		}
 		.onLongPressGesture(minimumDuration: 0.2) {
+			guard !conversation.isReadOnly else {
+				return
+			}
 			conversationsListViewModel.selectedConversation = conversation
 			showingSheet.toggle()
 		}

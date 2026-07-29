@@ -478,6 +478,9 @@ struct AccountSettingsFragment: View {
 													)
 													.focused($isCcmpServerUrlFocused)
 											}
+
+											Toggle("account_settings_e2e_encryption_enabled_title", isOn: $accountSettingsViewModel.e2eEncryptionEnabled)
+												.default_text_style_700(styleSize: 15)
 											
 											VStack(alignment: .leading) {
 												Text("account_settings_lime_server_url_title")

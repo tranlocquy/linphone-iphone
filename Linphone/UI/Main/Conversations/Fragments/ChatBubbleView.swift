@@ -22,33 +22,40 @@ import WebKit
 import QuickLook
 import Combine
 
+private struct ReactionSummary: Identifiable {
+	let emoji: String
+	var count: Int
+
+	var id: String { emoji }
+}
+
 // swiftlint:disable type_body_length
 // swiftlint:disable cyclomatic_complexity
 struct ChatBubbleView: View {
-	
+
 	private var idiom: UIUserInterfaceIdiom { UIDevice.current.userInterfaceIdiom }
-	
+
 	@EnvironmentObject var conversationViewModel: ConversationViewModel
-	
+
 	let eventLogMessage: EventLogMessage
-	
+
 	let geometryProxy: GeometryProxy
-	
+
 	@State private var ticker = Ticker()
 	@State private var isPressed: Bool = false
 	@State private var didLongPress = false
 	@State private var timePassed: TimeInterval?
-	
+
 	@State private var timer: Timer?
 	@State private var ephemeralLifetime: String = ""
-	
+
 	@State private var selectedAttachment: Bool = false
 	@State private var selectedAttachmentIndex: Int = 0
-	
+
 	@State private var selectedURLAttachment: URL?
-	
+
 	@State private var showShareSheet = false
-	
+
 	var body: some View {
 		HStack {
 			if eventLogMessage.eventModel.eventLogType == .ConferenceChatMessage {
@@ -74,7 +81,7 @@ struct ChatBubbleView: View {
 								}
 								.padding(.leading, 43)
 							}
-							
+
 							VStack(alignment: .leading, spacing: 0) {
 								if SharedMainViewModel.shared.displayedConversation != nil && SharedMainViewModel.shared.displayedConversation!.isGroup
 									&& !eventLogMessage.message.isOutgoing && eventLogMessage.message.isFirstMessage {
@@ -83,50 +90,52 @@ struct ChatBubbleView: View {
 										.padding(.top, 5)
 										.padding(.bottom, 2)
 								}
-								
+
 								if eventLogMessage.message.isForward {
 									HStack {
 										if eventLogMessage.message.isOutgoing {
 											Spacer()
 										}
-										
+
 										VStack(alignment: eventLogMessage.message.isOutgoing ? .trailing : .leading, spacing: 0) {
 											HStack {
 												Image("forward")
 													.resizable()
 													.frame(width: 15, height: 15, alignment: .leading)
-												
+
 												Text("message_forwarded_label")
 													.default_text_style(styleSize: 12)
 											}
+											.foregroundStyle(Color.grayMain2c600)
 											.padding(.bottom, 2)
 										}
-										
+
 										if !eventLogMessage.message.isOutgoing {
 											Spacer()
 										}
 									}
 									.frame(maxWidth: .infinity)
 								}
-								
+
 								if eventLogMessage.message.replyMessage != nil {
 									HStack {
 										if eventLogMessage.message.isOutgoing {
 											Spacer()
 										}
-										
+
 										VStack(alignment: eventLogMessage.message.isOutgoing ? .trailing : .leading, spacing: 0) {
 											HStack {
 												Image("reply")
 													.resizable()
 													.frame(width: 15, height: 15, alignment: .leading)
-												
+
 												Text(conversationViewModel.participantConversationModel.first(
 													where: {$0.address == eventLogMessage.message.replyMessage!.address})?.name ?? "")
 												.default_text_style(styleSize: 12)
 											}
+											.foregroundStyle(Color.grayMain2c600)
 											.padding(.bottom, 2)
-											
+
 											VStack(alignment: eventLogMessage.message.isOutgoing ? .trailing : .leading) {
 												if !eventLogMessage.message.replyMessage!.text.isEmpty {
 													Text(eventLogMessage.message.replyMessage!.text)
@@ -159,7 +168,7 @@ struct ChatBubbleView: View {
 										.onTapGesture {
 											conversationViewModel.scrollToMessage(message: eventLogMessage.message)
 										}
-										
+
 										if !eventLogMessage.message.isOutgoing {
 											Spacer()
 										}
@@ -167,19 +176,26 @@ struct ChatBubbleView: View {
 									.frame(maxWidth: .infinity)
 									.padding(.bottom, -20)
 								}
-								
+
 								ZStack {
 									HStack {
 										if eventLogMessage.message.isOutgoing {
 											Spacer()
 										}
-										
+
 										VStack(alignment: eventLogMessage.message.isOutgoing ? .trailing : .leading) {
+											if !eventLogMessage.message.reactions.isEmpty {
+												messageReactions()
+													.padding(.bottom, -4)
+													.offset(x: eventLogMessage.message.isOutgoing ? -10 : 10)
+													.zIndex(1)
+											}
+
 											VStack(alignment: eventLogMessage.message.isOutgoing ? .trailing : .leading) {
 												if !eventLogMessage.message.attachments.isEmpty && !eventLogMessage.message.isIcalendar {
 													messageAttachments()
 												}
-												
+
 												if !eventLogMessage.message.text.isEmpty {
 													DynamicLinkText(
 														text: eventLogMessage.message.text,
@@ -194,7 +210,7 @@ struct ChatBubbleView: View {
 														.font(.system(size: 14))
 														.lineLimit(1)
 												}
-												
+
 												if eventLogMessage.message.isIcalendar && eventLogMessage.message.messageConferenceInfo != nil {
 													VStack(spacing: 0) {
 														VStack {
@@ -215,12 +231,12 @@ struct ChatBubbleView: View {
 																		.padding(.bottom, 5)
 																}
 															}
-															
+
 															HStack {
 																VStack(spacing: 0) {
 																	Text(eventLogMessage.message.messageConferenceInfo!.meetingDay)
 																		.default_text_style(styleSize: 16)
-																	
+
 																	Text(eventLogMessage.message.messageConferenceInfo!.meetingDayNumber)
 																		.foregroundStyle(.white)
 																		.default_text_style_800(styleSize: 18)
@@ -228,14 +244,14 @@ struct ChatBubbleView: View {
 																		.frame(width: 30, height: 30, alignment: .center)
 																		.background(Color.orangeMain500)
 																		.clipShape(Circle())
-																	
+
 																}
 																.padding(.all, 10)
 																.frame(width: 70, height: 70)
 																.background(.white)
 																.cornerRadius(15)
 																.shadow(color: .black.opacity(0.1), radius: 15)
-																
+
 																VStack {
 																	HStack {
 																		Image("video-conference")
@@ -243,19 +259,19 @@ struct ChatBubbleView: View {
 																			.resizable()
 																			.foregroundStyle(Color.grayMain2c600)
 																			.frame(width: 25, height: 25)
-																		
+
 																		Text(eventLogMessage.message.messageConferenceInfo!.meetingSubject)
 																			.default_text_style_800(styleSize: 15)
 																			.lineLimit(1)
 																			.frame(maxWidth: .infinity, alignment: .leading)
 																	}
 																	.frame(maxWidth: .infinity, alignment: .leading)
-																	
+
 																	Text(eventLogMessage.message.messageConferenceInfo!.meetingDate)
 																		.default_text_style_300(styleSize: 14)
 																		.lineLimit(1)
 																		.frame(maxWidth: .infinity, alignment: .leading)
-																	
+
 																	Text(eventLogMessage.message.messageConferenceInfo!.meetingTime)
 																		.default_text_style_300(styleSize: 14)
 																		.lineLimit(1)
@@ -268,18 +284,18 @@ struct ChatBubbleView: View {
 														.padding(.all, 15)
 														.frame(maxWidth: .infinity)
 														.background(Color.gray100)
-														
+
 														VStack(spacing: 2) {
 															if !eventLogMessage.message.messageConferenceInfo!.meetingDescription.isEmpty {
 																Text("meeting_schedule_description_title")
 																	.default_text_style(styleSize: 14)
 																	.frame(maxWidth: .infinity, alignment: .leading)
-																
+
 																Text(eventLogMessage.message.messageConferenceInfo!.meetingDescription)
 																	.default_text_style_300(styleSize: 14)
 																	.frame(maxWidth: .infinity, alignment: .leading)
 															}
-															
+
 															if eventLogMessage.message.messageConferenceInfo!.meetingState != .cancelled {
 																HStack {
 																	Image("users")
@@ -287,11 +303,11 @@ struct ChatBubbleView: View {
 																		.resizable()
 																		.foregroundStyle(Color.grayMain2c600)
 																		.frame(width: 20, height: 20)
-																	
+
 																	Text(eventLogMessage.message.messageConferenceInfo!.meetingParticipants)
 																		.default_text_style(styleSize: 14)
 																		.frame(maxWidth: .infinity, alignment: .leading)
-																	
+
 																	Button(action: {
 																		conversationViewModel.joinMeetingInvite(addressUri: eventLogMessage.message.messageConferenceInfo!.meetingConferenceUri)
 																	}, label: {
@@ -319,147 +335,37 @@ struct ChatBubbleView: View {
 													.background(.white)
 													.cornerRadius(10)
 												}
-												
-												HStack(alignment: .center) {
-													if eventLogMessage.message.isEphemeral && eventLogMessage.message.isOutgoing {
-														Text(ephemeralLifetime)
-															.foregroundStyle(Color.grayMain2c500)
-															.default_text_style_300(styleSize: 12)
-															.padding(.top, 1)
-															.padding(.trailing, -4)
-															.onAppear {
-																updateEphemeralTimer()
-															}
-															.onChange(of: eventLogMessage.message.ephemeralExpireTime) { ephemeralExpireTimeTmp in
-																if ephemeralExpireTimeTmp > 0 {
-																	updateEphemeralTimer()
-																}
-															}
-														
-														Image("clock-countdown")
-															.renderingMode(.template)
-															.resizable()
-															.foregroundStyle(Color.grayMain2c500)
-															.frame(width: 15, height: 15)
-															.padding(.top, 1)
-													}
-													
-													if eventLogMessage.message.isEdited && eventLogMessage.message.isOutgoing {
-														Text("conversation_message_edited_label")
-														 .foregroundStyle(Color.grayMain2c500)
-														 .default_text_style_300(styleSize: 12)
-														 .padding(.top, 1)
-														 .padding(.trailing, -4)
-													}
-													
-													Text(conversationViewModel.getMessageTime(startDate: eventLogMessage.message.dateReceived))
-														.foregroundStyle(Color.grayMain2c500)
-														.default_text_style_300(styleSize: 12)
-														.padding(.top, 1)
-														.padding(.trailing, -4)
-													
-													if (SharedMainViewModel.shared.displayedConversation != nil && SharedMainViewModel.shared.displayedConversation!.isGroup)
-														|| eventLogMessage.message.isOutgoing {
-														if eventLogMessage.message.status == .sending {
-															ProgressView()
-																.controlSize(.mini)
-																.progressViewStyle(CircularProgressViewStyle(tint: .orangeMain500))
-																.frame(width: 10, height: 10)
-																.padding(.top, 1)
-														} else if eventLogMessage.message.status != nil && !(CoreContext.shared.imdnToEverybodyThreshold && !eventLogMessage.message.isOutgoing) {
-															Image(conversationViewModel.getImageIMDN(status: eventLogMessage.message.status!))
-																.renderingMode(.template)
-																.resizable()
-																.foregroundStyle(Color.orangeMain500)
-																.frame(width: 15, height: 15)
-																.padding(.top, 1)
-														}
-													}
-													
-													if eventLogMessage.message.isEdited && !eventLogMessage.message.isOutgoing {
-														Text("conversation_message_edited_label")
-														 .foregroundStyle(Color.grayMain2c500)
-														 .default_text_style_300(styleSize: 12)
-														 .padding(.top, 1)
-														 .padding(.trailing, -4)
-													}
-													
-													if eventLogMessage.message.isEphemeral && !eventLogMessage.message.isOutgoing {
-														Image("clock-countdown")
-															.renderingMode(.template)
-															.resizable()
-															.foregroundStyle(Color.grayMain2c500)
-															.frame(width: 15, height: 15)
-															.padding(.top, 1)
-															.padding(.trailing, -4)
-														
-														Text(ephemeralLifetime)
-															.foregroundStyle(Color.grayMain2c500)
-															.default_text_style_300(styleSize: 12)
-															.padding(.top, 1)
-															.onAppear {
-																updateEphemeralTimer()
-															}
-															.onChange(of: eventLogMessage.message.ephemeralExpireTime) { ephemeralExpireTimeTmp in
-																if ephemeralExpireTimeTmp > 0 {
-																	updateEphemeralTimer()
-																}
-															}
-													}
-												}
-												.onTapGesture {
-													if !(CoreContext.shared.imdnToEverybodyThreshold && !eventLogMessage.message.isOutgoing) {
-														conversationViewModel.selectedMessageToDisplayDetails = eventLogMessage
-														conversationViewModel.prepareBottomSheetForDeliveryStatus()
-													}
-												}
-												.disabled(conversationViewModel.selectedMessage != nil)
-												.padding(.top, -4)
+
 											}
-											.padding(.all, 15)
-											.background(eventLogMessage.message.isOutgoing ? Color.orangeMain100 : Color.grayMain2c100)
-											.clipShape(RoundedRectangle(cornerRadius: 3))
-											.roundedCorner(
-												16,
-												corners: eventLogMessage.message.isOutgoing && eventLogMessage.message.isFirstMessage ? [.topLeft, .topRight, .bottomLeft] :
-													(!eventLogMessage.message.isOutgoing && eventLogMessage.message.isFirstMessage ? [.topRight, .bottomRight, .bottomLeft] : [.allCorners]),
-												stroke: eventLogMessage.message.id == conversationViewModel.highlightedMessageID
+											.padding(.horizontal, 14)
+											.padding(.vertical, 10)
+											.padding(
+												eventLogMessage.message.isOutgoing ? .trailing : .leading,
+												eventLogMessage.message.isFirstMessage ? 6 : 0
 											)
-											
-											if !eventLogMessage.message.reactions.isEmpty {
-												HStack {
-													ForEach(0..<eventLogMessage.message.reactions.count, id: \.self) { index in
-														if eventLogMessage.message.reactions.firstIndex(of: eventLogMessage.message.reactions[index]) == index {
-															Text(eventLogMessage.message.reactions[index])
-																.default_text_style(styleSize: 12)
-																.padding(.horizontal, -2)
-														}
-													}
-													
-													if containsDuplicates(strings: eventLogMessage.message.reactions) {
-														Text("\(eventLogMessage.message.reactions.count)")
-															.default_text_style(styleSize: 12)
-															.padding(.horizontal, -2)
-													}
-												}
-												.onTapGesture {
-													conversationViewModel.selectedMessageToDisplayDetails = eventLogMessage
-													conversationViewModel.prepareBottomSheetForReactions()
-												}
-												.disabled(conversationViewModel.selectedMessage != nil)
-												.padding(.vertical, 6)
-												.padding(.horizontal, 10)
-												.background(eventLogMessage.message.isOutgoing ? Color.orangeMain100 : Color.grayMain2c100)
-												.cornerRadius(20)
-												.overlay(
-													RoundedRectangle(cornerRadius: 20)
-														.stroke(.white, lineWidth: 3)
+											.background(eventLogMessage.message.isOutgoing ? Color.orangeMain100 : Color.grayMain2c100)
+											.clipShape(
+												MessageBubbleShape(
+													isOutgoing: eventLogMessage.message.isOutgoing,
+													showsTail: eventLogMessage.message.isFirstMessage
 												)
-												.padding(.top, -20)
-												.padding(eventLogMessage.message.isOutgoing ? .trailing : .leading, 5)
-											}
+											)
+											.overlay(
+												MessageBubbleShape(
+													isOutgoing: eventLogMessage.message.isOutgoing,
+													showsTail: eventLogMessage.message.isFirstMessage
+												)
+												.stroke(
+													Color.orangeMain500,
+													lineWidth: eventLogMessage.message.id == conversationViewModel.highlightedMessageID ? 1 : 0
+												)
+											)
+
+											messageMetadata()
+												.padding(.horizontal, 8)
+												.padding(.top, -2)
 										}
-										
+
 										if !eventLogMessage.message.isOutgoing {
 											Spacer()
 										}
@@ -468,13 +374,13 @@ struct ChatBubbleView: View {
 								}
 								.frame(maxWidth: .infinity)
 							}
-							
+
 							if !eventLogMessage.message.isOutgoing {
 								Spacer()
 							}
-						})
-						.padding(.leading, eventLogMessage.message.isOutgoing ? 40 : 0)
-						.padding(.trailing, !eventLogMessage.message.isOutgoing ? 40 : 0)
+							})
+							.padding(.leading, eventLogMessage.message.isOutgoing ? 56 : 0)
+							.padding(.trailing, !eventLogMessage.message.isOutgoing ? 56 : 0)
 					}
 				}
 				.onTapGesture {}
@@ -482,9 +388,7 @@ struct ChatBubbleView: View {
 					if !self.conversationViewModel.isSwiping {
 						self.isPressed = value
 						if !value {
-							if !didLongPress {
-								self.isPressed = false
-							}
+							self.isPressed = false
 						} else {
 							self.timePassed = 0
 							self.ticker.start(interval: 0.2)
@@ -515,7 +419,7 @@ struct ChatBubbleView: View {
 			} else if !eventLogMessage.eventModel.text.isEmpty {
 				HStack {
 					Spacer()
-					
+
 					HStack {
 						if eventLogMessage.eventModel.icon != nil {
 							eventLogMessage.eventModel.icon!
@@ -524,7 +428,7 @@ struct ChatBubbleView: View {
 								.foregroundStyle(Color.grayMain2c500)
 								.frame(width: 25, height: 25, alignment: .leading)
 						}
-						
+
 						Text(eventLogMessage.eventModel.text)
 							.foregroundStyle(Color.grayMain2c500)
 							.default_text_style(styleSize: 12)
@@ -535,7 +439,7 @@ struct ChatBubbleView: View {
 						RoundedRectangle(cornerRadius: 6)
 							.stroke(Color.grayMain2c200, lineWidth: 1)
 					)
-					
+
 					Spacer()
 				}
 				.padding(.vertical, 10)
@@ -549,17 +453,148 @@ struct ChatBubbleView: View {
 			UIApplication.shared.endEditing()
 		}
 		.quickLookPreview($selectedURLAttachment, in: conversationViewModel.attachments.map { $0.full })
+		.onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("OpenDownloadedChatAttachment"))) { notification in
+			guard let messageId = notification.userInfo?["messageId"] as? String,
+				  messageId == eventLogMessage.eventModel.eventLogId,
+				  let attachmentURL = notification.userInfo?["url"] as? URL else {
+				return
+			}
+
+			selectedURLAttachment = attachmentURL
+		}
 	}
-	
-	func containsDuplicates(strings: [String]) -> Bool {
-		let uniqueStrings = Set(strings)
-		return uniqueStrings.count != strings.count
+
+	@ViewBuilder
+	func messageMetadata() -> some View {
+		HStack(spacing: 4) {
+			if eventLogMessage.message.isOutgoing {
+				if eventLogMessage.message.status == .sending {
+					ProgressView()
+						.controlSize(.mini)
+						.progressViewStyle(CircularProgressViewStyle(tint: Color.orangeMain500))
+						.frame(width: 10, height: 10)
+				} else if let status = eventLogMessage.message.status,
+						  let statusLabel = conversationViewModel.getLabelIMDN(status: status) {
+					Text(statusLabel)
+						.foregroundStyle(Color.orangeMain500)
+						.default_text_style_300(styleSize: 12)
+				} else if eventLogMessage.message.status == .error {
+					Image(conversationViewModel.getImageIMDN(status: .error))
+						.renderingMode(.template)
+						.resizable()
+						.foregroundStyle(Color.orangeMain500)
+						.frame(width: 14, height: 14)
+				}
+			}
+
+			if eventLogMessage.message.isEdited {
+				Text("conversation_message_edited_label")
+					.foregroundStyle(Color.grayMain2c500)
+					.default_text_style_300(styleSize: 12)
+			}
+
+			if eventLogMessage.message.isEphemeral {
+				Image("clock-countdown")
+					.renderingMode(.template)
+					.resizable()
+					.foregroundStyle(Color.grayMain2c500)
+					.frame(width: 14, height: 14)
+
+				Text(ephemeralLifetime)
+					.foregroundStyle(Color.grayMain2c500)
+					.default_text_style_300(styleSize: 12)
+					.onAppear {
+						updateEphemeralTimer()
+					}
+					.onChange(of: eventLogMessage.message.ephemeralExpireTime) { ephemeralExpireTimeTmp in
+						if ephemeralExpireTimeTmp > 0 {
+							updateEphemeralTimer()
+						}
+					}
+			}
+
+			Text(conversationViewModel.getMessageTime(startDate: eventLogMessage.message.dateReceived))
+				.foregroundStyle(Color.grayMain2c500)
+				.default_text_style_300(styleSize: 12)
+
+			if !eventLogMessage.message.isOutgoing,
+			   SharedMainViewModel.shared.displayedConversation?.isGroup == true,
+			   let status = eventLogMessage.message.status,
+			   status != .sending,
+			   !(CoreContext.shared.imdnToEverybodyThreshold) {
+				Image(conversationViewModel.getImageIMDN(status: status))
+					.renderingMode(.template)
+					.resizable()
+					.foregroundStyle(Color.orangeMain500)
+					.frame(width: 14, height: 14)
+			}
+		}
+		.onTapGesture {
+			if !(CoreContext.shared.imdnToEverybodyThreshold && !eventLogMessage.message.isOutgoing) {
+				conversationViewModel.selectedMessageToDisplayDetails = eventLogMessage
+				conversationViewModel.prepareBottomSheetForDeliveryStatus()
+			}
+		}
+		.disabled(conversationViewModel.selectedMessage != nil)
 	}
-	
+
+	@ViewBuilder
+	func messageReactions() -> some View {
+		VStack(alignment: eventLogMessage.message.isOutgoing ? .trailing : .leading, spacing: 8) {
+			ForEach(Array(reactionRows.enumerated()), id: \.offset) { rowIndex, row in
+				HStack(spacing: 7) {
+					ForEach(Array(row.enumerated()), id: \.element.id) { reactionIndex, reaction in
+						HStack(spacing: 2) {
+							Text(reaction.emoji)
+								.default_text_style(styleSize: 14.4)
+
+							if reaction.count > 1 {
+								Text("\(reaction.count)")
+									.default_text_style_600(styleSize: 12)
+									.foregroundStyle(Color.grayMain2c700)
+							}
+						}
+						.padding(.vertical, 7.2)
+						.padding(.horizontal, 12)
+						.background(eventLogMessage.message.isOutgoing ? Color.blueInfo500.opacity(0.22) : Color.orangeMain100)
+						.cornerRadius(24)
+						.overlay(
+							RoundedRectangle(cornerRadius: 24)
+								.stroke(.white, lineWidth: 3.6)
+						)
+						.offset(y: (rowIndex + reactionIndex).isMultiple(of: 2) ? -3 : 3)
+					}
+				}
+				.padding(.vertical, 3)
+			}
+		}
+		.contentShape(Rectangle())
+		.onTapGesture {
+			conversationViewModel.selectedMessageToDisplayDetails = eventLogMessage
+			conversationViewModel.prepareBottomSheetForReactions()
+		}
+		.disabled(conversationViewModel.selectedMessage != nil)
+	}
+
+	private var reactionRows: [[ReactionSummary]] {
+		let reactionsPerRow = 4
+		let summaries = eventLogMessage.message.reactions.reduce(into: [ReactionSummary]()) { result, emoji in
+			if let index = result.firstIndex(where: { $0.emoji == emoji }) {
+				result[index].count += 1
+			} else {
+				result.append(ReactionSummary(emoji: emoji, count: 1))
+			}
+		}
+
+		return stride(from: 0, to: summaries.count, by: reactionsPerRow).map { startIndex in
+			Array(summaries[startIndex..<min(startIndex + reactionsPerRow, summaries.count)])
+		}
+	}
+
 	@ViewBuilder
 	func messageAttachments() -> some View {
 		if eventLogMessage.message.attachments.count == 1 {
-			if eventLogMessage.message.attachments.first!.type == .image || eventLogMessage.message.attachments.first!.type == .gif 
+			if eventLogMessage.message.attachments.first!.type == .image || eventLogMessage.message.attachments.first!.type == .gif
 				|| eventLogMessage.message.attachments.first!.type == .video {
 				let result = imageDimensions(url: eventLogMessage.message.attachments.first!.thumbnail.absoluteString)
 				ZStack {
@@ -572,7 +607,7 @@ struct ChatBubbleView: View {
 						.if(result.1 < UIScreen.main.bounds.height/2) { view in
 							view.frame(maxHeight: result.1)
 						}
-						.if(result.0 >= result.1 && geometryProxy.size.width > 0 && result.0 >= geometryProxy.size.width - 110 
+						.if(result.0 >= result.1 && geometryProxy.size.width > 0 && result.0 >= geometryProxy.size.width - 110
 							&& result.1 >= UIScreen.main.bounds.height/2.5) { view in
 							view.frame(
 								maxWidth: geometryProxy.size.width - 110,
@@ -585,7 +620,7 @@ struct ChatBubbleView: View {
 								maxHeight: UIScreen.main.bounds.height/2.5
 							)
 						}
-					
+
 					if eventLogMessage.message.attachments.first!.type == .image || eventLogMessage.message.attachments.first!.type == .video {
 						if #available(iOS 16.0, *) {
 							CachedAsyncImage(
@@ -618,7 +653,7 @@ struct ChatBubbleView: View {
 										selectedURLAttachment = eventLogMessage.message.attachments.first!.full
 									}
 								})
-							
+
 							.overlay(
 								Group {
 									if eventLogMessage.message.attachments.first!.type == .video {
@@ -683,31 +718,7 @@ struct ChatBubbleView: View {
 					}
 					.frame(width: 100, height: 100)
 					.background(Color.grayMain2c200)
-					.onTapGesture {
-						if eventLogMessage.message.attachments.first!.type == .fileTransfer && eventLogMessage.message.attachments.first!.transferProgressIndication == -1 {
-							CoreContext.shared.doOnCoreQueue { _ in
-								if let chatMessage = eventLogMessage.eventModel.eventLog.chatMessage {
-									if let firstContent = chatMessage.contents.first, firstContent.type != "text" {
-										conversationViewModel.downloadContent(
-											chatMessage: chatMessage,
-											content: firstContent
-										)
-									} else if chatMessage.contents.count >= 2 {
-										let secondContent = chatMessage.contents[1]
-										conversationViewModel.downloadContent(
-											chatMessage: chatMessage,
-											content: secondContent
-										)
-									}
-								}
-							}
-						} else {
-							if !isPressed && !didLongPress {
-								selectedURLAttachment = eventLogMessage.message.attachments.first!.full
-							}
-						}
-					}
-					
+
 					VStack {
 						Text(eventLogMessage.message.attachments.first!.name)
 							.foregroundStyle(Color.grayMain2c700)
@@ -715,7 +726,7 @@ struct ChatBubbleView: View {
 							.truncationMode(.middle)
 							.frame(maxWidth: .infinity, alignment: .leading)
 							.lineLimit(1)
-						
+
 						if eventLogMessage.message.attachments.first!.size > 0 {
 							Text(eventLogMessage.message.attachments.first!.size.formatBytes())
 							 .default_text_style_300(styleSize: 14)
@@ -740,16 +751,17 @@ struct ChatBubbleView: View {
 				}
 				.background(.white)
 				.clipShape(RoundedRectangle(cornerRadius: 10))
-				.onTapGesture {
-					if !isPressed && !didLongPress {
-						selectedURLAttachment = eventLogMessage.message.attachments.first!.full
+				.contentShape(Rectangle())
+				.simultaneousGesture(
+					TapGesture().onEnded {
+						handleDocumentTap(eventLogMessage.message.attachments.first!)
 					}
-				}
+				)
 			}
 		} else if eventLogMessage.message.attachments.count > 1 {
 			let sizeCard = ((geometryProxy.size.width - 150)/2)-2
 			let columns = [GridItem(.adaptive(minimum: sizeCard), spacing: 1)]
-			
+
 			VStack {
 				LazyVGrid(columns: columns) {
 					ForEach(eventLogMessage.message.attachments.filter({ $0.type == .image || $0.type == .gif
@@ -758,7 +770,7 @@ struct ChatBubbleView: View {
 								Rectangle()
 									.fill(Color(.white))
 									.frame(width: sizeCard, height: sizeCard)
-								
+
 								if #available(iOS 16.0, *) {
 									CachedAsyncImage(
 										url: attachment.thumbnail,
@@ -768,7 +780,7 @@ struct ChatBubbleView: View {
 												selectedURLAttachment = attachment.full
 											}
 										})
-									
+
 									.overlay(
 										Group {
 											if attachment.type == .video {
@@ -790,7 +802,7 @@ struct ChatBubbleView: View {
 												selectedURLAttachment = attachment.full
 											}
 										})
-									
+
 									.overlay(
 										Group {
 											if attachment.type == .video {
@@ -810,7 +822,7 @@ struct ChatBubbleView: View {
 							.contentShape(Rectangle())
 						}
 				}
-				
+
 				ForEach(eventLogMessage.message.attachments.filter({ $0.type != .image && $0.type != .gif
 					&& $0.type != .video }), id: \.id) { attachment in
 					HStack {
@@ -828,25 +840,7 @@ struct ChatBubbleView: View {
 						}
 						.frame(width: 100, height: 100)
 						.background(Color.grayMain2c200)
-						.onTapGesture {
-							if conversationViewModel.attachmentTransferInProgress == nil {
-								if attachment.type == .fileTransfer && attachment.transferProgressIndication == -1 {
-									CoreContext.shared.doOnCoreQueue { _ in
-										if let content = eventLogMessage.eventModel.eventLog.chatMessage!.contents.first(where: {$0.name == attachment.name && $0.isFileTransfer}) {
-											conversationViewModel.downloadContent(
-												chatMessage: eventLogMessage.eventModel.eventLog.chatMessage!,
-												content: content
-											)
-										}
-									}
-								} else {
-									if !isPressed && !didLongPress {
-										selectedURLAttachment = attachment.full
-									}
-								}
-							}
-						}
-						
+
 						VStack {
 							Text(attachment.name)
 								.foregroundStyle(Color.grayMain2c700)
@@ -854,7 +848,7 @@ struct ChatBubbleView: View {
 								.truncationMode(.middle)
 								.frame(maxWidth: .infinity, alignment: .leading)
 								.lineLimit(1)
-							
+
 							if attachment.size > 0 {
 								Text(attachment.size.formatBytes())
 								 .default_text_style_300(styleSize: 14)
@@ -879,17 +873,46 @@ struct ChatBubbleView: View {
 					}
 					.background(.white)
 					.clipShape(RoundedRectangle(cornerRadius: 10))
-					.onTapGesture {
-						if !isPressed && !didLongPress {
-							selectedURLAttachment = attachment.full
+					.contentShape(Rectangle())
+					.simultaneousGesture(
+						TapGesture().onEnded {
+							handleDocumentTap(attachment)
 						}
-					}
+					)
 				}
 			}
 			.frame(width: max(0, geometryProxy.size.width - 150))
 		}
 	}
-	
+
+	private func handleDocumentTap(_ attachment: Attachment) {
+		guard !didLongPress else {
+			return
+		}
+
+		if FileManager.default.fileExists(atPath: attachment.full.path) {
+			selectedURLAttachment = attachment.full
+			return
+		}
+
+		guard attachment.type == .fileTransfer,
+			  conversationViewModel.attachmentTransferInProgress == nil,
+			  let chatMessage = eventLogMessage.eventModel.eventLog.chatMessage,
+			  let content = chatMessage.contents.first(where: {
+				  $0.name == attachment.name && ($0.isFileTransfer || $0.isFile)
+			  }) else {
+			return
+		}
+
+		CoreContext.shared.doOnCoreQueue { _ in
+			conversationViewModel.downloadContent(
+				chatMessage: chatMessage,
+				content: content,
+				openWhenComplete: true
+			)
+		}
+	}
+
 	func imageDimensions(url: String) -> (CGFloat, CGFloat) {
 		if let imageSource = CGImageSourceCreateWithURL(URL(string: url)! as CFURL, nil) {
 			if let imageProperties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as Dictionary? {
@@ -901,7 +924,7 @@ struct ChatBubbleView: View {
 		}
 		return (100, 100)
 	}
-	
+
 	func getImageOfType(type: AttachmentType) -> String {
 		if type == .audio {
 			return "file-audio"
@@ -915,7 +938,7 @@ struct ChatBubbleView: View {
 			return "file"
 		}
 	}
-	
+
 	private func updateEphemeralTimer() {
 		if eventLogMessage.message.isEphemeral {
 			if eventLogMessage.message.ephemeralExpireTime == 0 {
@@ -924,7 +947,7 @@ struct ChatBubbleView: View {
 			} else {
 				let remaining = eventLogMessage.message.ephemeralExpireTime - Int(Date().timeIntervalSince1970)
 				self.ephemeralLifetime = remaining.convertDurationToString()
-				
+
 				if timer == nil {
 					timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
 						let updatedRemaining = eventLogMessage.message.ephemeralExpireTime - Int(Date().timeIntervalSince1970)
@@ -939,7 +962,7 @@ struct ChatBubbleView: View {
 			}
 		}
 	}
-	
+
 	private func getFileSize(atPath path: String) -> Int? {
 		do {
 			let attributes = try FileManager.default.attributesOfItem(atPath: path)
@@ -958,21 +981,21 @@ struct DynamicLinkText: View {
 	let isMessageId: Bool
 	let searchText: String
 	let participantConversationModel: [ContactAvatarModel]
-	
+
 	var body: some View {
 		Text(makeAttributedString(from: text))
 			.fixedSize(horizontal: false, vertical: true)
 			.multilineTextAlignment(.leading)
 			.lineLimit(nil)
-			.default_text_style(styleSize: 14)
+			.default_text_style(styleSize: 16)
 	}
-	
+
 	// MARK: - Builder
-	
+
 	private func makeAttributedString(from text: String) -> AttributedString {
 		var result = AttributedString()
 		var currentWord = ""
-		
+
 		for char in text {
 			if char == " " || char == "\n" {
 				appendWord(currentWord, to: &result)
@@ -982,19 +1005,19 @@ struct DynamicLinkText: View {
 				currentWord.append(char)
 			}
 		}
-		
+
 		appendWord(currentWord, to: &result)
-		
+
 		highlightSearch(in: &result, originalText: text)
-		
+
 		return result
 	}
-	
+
 	// MARK: - Word handling
-	
+
 	private func appendWord(_ word: String, to result: inout AttributedString) {
 		guard !word.isEmpty else { return }
-		
+
 		// URL
 		if
 			let encoded = word.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
@@ -1008,7 +1031,7 @@ struct DynamicLinkText: View {
 			result.append(link)
 			return
 		}
-		
+
 		// Mention
 		if isMention(word),
 		   let participant = participantConversationModel.first(
@@ -1019,54 +1042,54 @@ struct DynamicLinkText: View {
 			var mention = AttributedString("@" + participant.name)
 			mention.link = mentionURL
 			mention.foregroundColor = Color.orangeMain500
-			mention.font = .system(size: 14)
+			mention.font = .system(size: 16, weight: .semibold)
 			result.append(mention)
 			return
 		}
-		
+
 		// Text
 		var normal = AttributedString(word)
 		normal.foregroundColor = Color.grayMain2c700
 		result.append(normal)
 	}
-	
+
 	// MARK: - Highlight global
-	
+
 	private func highlightSearch(
 		in attributed: inout AttributedString,
 		originalText: String
 	) {
 		guard !searchText.isEmpty && isMessageId else { return }
-		
+
 		let base = originalText.folding(
 			options: [.caseInsensitive, .diacriticInsensitive],
 			locale: .current
 		)
-		
+
 		let search = searchText.folding(
 			options: [.caseInsensitive, .diacriticInsensitive],
 			locale: .current
 		)
-		
+
 		var searchRange = base.startIndex..<base.endIndex
-		
+
 		while let found = base.range(of: search, range: searchRange) {
 			guard
 				let start = AttributedString.Index(found.lowerBound, within: attributed),
 				let end = AttributedString.Index(found.upperBound, within: attributed)
 			else { break }
-			
-			attributed[start..<end].font = .system(size: 14, weight: .bold)
-			
+
+			attributed[start..<end].font = .system(size: 16, weight: .bold)
+
 			searchRange = found.upperBound..<base.endIndex
 		}
 	}
-	
+
 	// MARK: - Mention validation
-	
+
 	private func isMention(_ word: String) -> Bool {
 		guard word.first == "@", word.count > 1 else { return false }
-		
+
 		let username = word.dropFirst()
 		return username.allSatisfy {
 			$0.isLetter || $0.isNumber || $0 == "." || $0 == "_"
@@ -1077,7 +1100,7 @@ struct DynamicLinkText: View {
 enum URLType {
 	case name(String) // local file name of gif
 	case url(URL) // remote url
-	
+
 	var url: URL? {
 		switch self {
 		case .name(let name):
@@ -1093,7 +1116,7 @@ struct GifImageView: UIViewRepresentable {
 	init(_ name: URL) {
 		self.name = name
 	}
-	
+
 	func makeUIView(context: Context) -> WKWebView {
 		let webview = WKWebView()
 		let url = name
@@ -1105,7 +1128,7 @@ struct GifImageView: UIViewRepresentable {
 		}
 		return webview
 	}
-	
+
 	func updateUIView(_ uiView: WKWebView, context: Context) {
 		uiView.reload()
 	}
@@ -1138,10 +1161,66 @@ class Ticker: ObservableObject {
 
 }
 
+struct MessageBubbleShape: Shape {
+	let isOutgoing: Bool
+	let showsTail: Bool
+
+	func path(in rect: CGRect) -> Path {
+		let tailWidth: CGFloat = showsTail ? 8 : 0
+		let bodyRect = CGRect(
+			x: isOutgoing ? rect.minX : rect.minX + tailWidth,
+			y: rect.minY,
+			width: max(0, rect.width - tailWidth),
+			height: rect.height
+		)
+		let radius = min(20, bodyRect.height / 2)
+		var path = Path()
+		path.addRoundedRect(
+			in: bodyRect,
+			cornerSize: CGSize(width: radius, height: radius),
+			style: .continuous
+		)
+
+		guard showsTail, bodyRect.height > 12 else {
+			return path
+		}
+
+		let tailStartY = bodyRect.maxY - min(14, bodyRect.height * 0.38)
+		if isOutgoing {
+			path.move(to: CGPoint(x: bodyRect.maxX - 5, y: tailStartY))
+			path.addCurve(
+				to: CGPoint(x: rect.maxX, y: rect.maxY - 1),
+				control1: CGPoint(x: bodyRect.maxX + 1, y: bodyRect.maxY - 7),
+				control2: CGPoint(x: rect.maxX - 1, y: rect.maxY - 5)
+			)
+			path.addCurve(
+				to: CGPoint(x: bodyRect.maxX - 13, y: bodyRect.maxY),
+				control1: CGPoint(x: rect.maxX - 3, y: rect.maxY),
+				control2: CGPoint(x: bodyRect.maxX - 8, y: bodyRect.maxY)
+			)
+		} else {
+			path.move(to: CGPoint(x: bodyRect.minX + 5, y: tailStartY))
+			path.addCurve(
+				to: CGPoint(x: rect.minX, y: rect.maxY - 1),
+				control1: CGPoint(x: bodyRect.minX - 1, y: bodyRect.maxY - 7),
+				control2: CGPoint(x: rect.minX + 1, y: rect.maxY - 5)
+			)
+			path.addCurve(
+				to: CGPoint(x: bodyRect.minX + 13, y: bodyRect.maxY),
+				control1: CGPoint(x: rect.minX + 3, y: rect.maxY),
+				control2: CGPoint(x: bodyRect.minX + 8, y: bodyRect.maxY)
+			)
+		}
+		path.closeSubpath()
+
+		return path
+	}
+}
+
 struct RoundedCorner: Shape {
 	var radius: CGFloat = .infinity
 	var corners: UIRectCorner = .allCorners
-	
+
 	func path(in rect: CGRect) -> Path {
 		let path = UIBezierPath(roundedRect: rect, byRoundingCorners: corners, cornerRadii: CGSize(width: radius, height: radius))
 		return Path(path.cgPath)
@@ -1160,18 +1239,18 @@ extension View {
 
 struct CustomSlider: View {
 	@EnvironmentObject var conversationViewModel: ConversationViewModel
-	
+
 	let eventLogMessage: EventLogMessage
-	
+
 	@State private var timer: Timer?
 	@State private var value: Double = 0.0
 	@State private var isPlaying: Bool = false
 	@State private var cancellable: AnyCancellable?
-	
+
 	var minTrackColor: Color = .white.opacity(0.5)
 	var maxTrackGradient: Gradient = Gradient(colors: [Color.orangeMain500.opacity(0.5), Color.orangeMain500])
-	
-	
+
+
 	var body: some View {
 		GeometryReader { geometry in
 			let radius = geometry.size.height * 0.5
@@ -1188,7 +1267,7 @@ struct CustomSlider: View {
 						.frame(width: self.value * geometry.size.width / 100, height: geometry.size.height)
 						.animation(self.value > 0 ? .linear(duration: 0.1) : nil, value: self.value)
 				}
-				
+
 				HStack {
 					Button(
 						action: {
@@ -1211,9 +1290,9 @@ struct CustomSlider: View {
 					.padding(8)
 					.background(.white)
 					.clipShape(RoundedRectangle(cornerRadius: 25))
-					
+
 					Spacer()
-					
+
 					HStack {
 						Text((eventLogMessage.message.attachments.first!.duration/1000).convertDurationToString())
 							.default_text_style(styleSize: 16)
@@ -1245,12 +1324,12 @@ struct CustomSlider: View {
 			.onDisappear {
 				cancellable?.cancel()
 				cancellable = nil
-				
+
 				resetProgress()
 			}
 		}
 	}
-	
+
 	private func playProgress() {
 		isPlaying = true
 		self.value = conversationViewModel.getPositionVoiceRecordPlayer(voiceRecordPath: eventLogMessage.message.attachments.first!.full)
@@ -1270,10 +1349,10 @@ struct CustomSlider: View {
 				}
 			} else {
 				self.resetProgress()
-				
+
 				DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
 					let rows = conversationViewModel.conversationMessagesSection[0].rows
-					
+
 					if let index = rows.firstIndex(where: { $0.eventModel.eventLogId == eventLogMessage.message.id }),
 					   rows.indices.contains(index - 1) {
 						let nextRow = rows[index - 1]
@@ -1289,13 +1368,13 @@ struct CustomSlider: View {
 			}
 		}
 	}
-	
+
 	// Pause the progress
 	private func pauseProgress() {
 		isPlaying = false
 		stopProgress()
 	}
-	
+
 	// Reset the progress
 	private func resetProgress() {
 		conversationViewModel.stopVoiceRecordPlayer()
@@ -1303,7 +1382,7 @@ struct CustomSlider: View {
 		value = 0.0
 		isPlaying = false
 	}
-	
+
 	// Stop the progress and invalidate the timer
 	private func stopProgress() {
 		timer?.invalidate()

@@ -29,9 +29,9 @@ final class ConversationMediaListViewModel: ObservableObject {
 	@Published var operationInProgress: Bool = false
 
 	private var totalMediaCount: Int = -1
-	
+
 	private var conversationModel: ConversationModel!
-	
+
 	init() {
 		if let conversationModelTmp = SharedMainViewModel.shared.displayedConversation {
 			self.conversationModel = conversationModelTmp
@@ -48,15 +48,15 @@ final class ConversationMediaListViewModel: ObservableObject {
 		self.operationInProgress = true
 		CoreContext.shared.doOnCoreQueue { _ in
 			Log.info("\(Self.TAG) Loading media contents for conversation \(self.conversationModel.chatRoom.identifier ?? "No ID")")
-			
+
 			self.totalMediaCount = self.conversationModel.chatRoom.mediaContentsSize
 			Log.info("\(Self.TAG) Media contents size is [\(self.totalMediaCount)]")
-			
+
 			let contentsToLoad = min(self.totalMediaCount, Self.CONTENTS_PER_PAGE)
 			let contents = self.conversationModel.chatRoom.getMediaContentsRange(begin: 0, end: contentsToLoad)
-			
+
 			Log.info("\(Self.TAG) \(contents.count) media have been fetched")
-			
+
 			DispatchQueue.main.async {
 				self.mediaList = self.getFileModelsList(from: contents)
 				self.operationInProgress = false
@@ -93,13 +93,48 @@ final class ConversationMediaListViewModel: ObservableObject {
 		}
 	}
 
+	func deleteMedia(_ selectedMedia: [FileModel], completion: @escaping (Set<String>) -> Void) {
+		let messageIds = Set(selectedMedia.compactMap(\.relatedChatMessageId))
+		guard !messageIds.isEmpty else {
+			return
+		}
+
+		operationInProgress = true
+		CoreContext.shared.doOnCoreQueue { _ in
+			for messageId in messageIds {
+				if let message = self.conversationModel.chatRoom.findMessage(messageId: messageId) {
+					self.conversationModel.chatRoom.deleteMessage(message: message)
+				}
+			}
+
+			self.conversationModel.getContentTextMessage(chatRoom: self.conversationModel.chatRoom)
+
+			DispatchQueue.main.async {
+				let removedMedia = self.mediaList.filter {
+					guard let messageId = $0.relatedChatMessageId else { return false }
+					return messageIds.contains(messageId)
+				}
+
+				removedMedia.forEach { $0.destroy() }
+				self.mediaList.removeAll {
+					guard let messageId = $0.relatedChatMessageId else { return false }
+					return messageIds.contains(messageId)
+				}
+				self.totalMediaCount = max(0, self.totalMediaCount - removedMedia.count)
+				self.operationInProgress = false
+				ToastViewModel.shared.show("Success_message_deleted")
+				completion(messageIds)
+			}
+		}
+	}
+
 	// MARK: - Mapping Content -> FileModel
 
 	private func getFileModelsList(from contents: [Content]) -> [FileModel] {
 		var list: [FileModel] = []
 
 		for mediaContent in contents {
-			
+
 			if mediaContent.isVoiceRecording { continue }
 
 			let isEncrypted = mediaContent.isFileEncrypted
@@ -125,12 +160,13 @@ final class ConversationMediaListViewModel: ObservableObject {
 					fileCreationTimestamp: Int64(timestamp),
 					isEncrypted: isEncrypted,
 					originalPath: originalPath,
-					isFromEphemeralMessage: conversationModel.chatRoom.ephemeralEnabled
+					isFromEphemeralMessage: conversationModel.chatRoom.ephemeralEnabled,
+					relatedChatMessageId: mediaContent.relatedChatMessageId
 				)
 				list.append(model)
 			}
 		}
-		
+
 		return list
 	}
 }

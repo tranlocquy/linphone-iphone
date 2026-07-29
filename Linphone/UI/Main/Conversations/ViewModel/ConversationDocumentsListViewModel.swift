@@ -29,7 +29,7 @@ final class ConversationDocumentsListViewModel: ObservableObject {
 	@Published var operationInProgress: Bool = false
 
 	private var totalDocumentsCount: Int = -1
-	
+
 	private var conversationModel: ConversationModel!
 
 	init() {
@@ -47,12 +47,12 @@ final class ConversationDocumentsListViewModel: ObservableObject {
 		self.operationInProgress = true
 		CoreContext.shared.doOnCoreQueue { _ in
 			self.totalDocumentsCount = self.conversationModel.chatRoom.documentContentsSize
-			
+
 			let contentsToLoad = min(self.totalDocumentsCount, Self.CONTENTS_PER_PAGE)
 			let contents = self.conversationModel.chatRoom.getDocumentContentsRange(begin: 0, end: contentsToLoad)
-			
+
 			let documentsListTmp = self.getFileModelsList(from: contents)
-			
+
 			DispatchQueue.main.async {
 				self.documentsList = documentsListTmp
 				self.operationInProgress = false
@@ -69,21 +69,56 @@ final class ConversationDocumentsListViewModel: ObservableObject {
 				}
 				return
 			}
-			
+
 			var upperBound = totalItemsCount + Self.CONTENTS_PER_PAGE
 			if upperBound > self.totalDocumentsCount {
 				upperBound = self.totalDocumentsCount
 			}
-			
+
 			let contents = self.conversationModel.chatRoom.getDocumentContentsRange(begin: totalItemsCount, end: upperBound)
 			let newModels = self.getFileModelsList(from: contents)
-			
+
 			DispatchQueue.main.async {
 				self.documentsList.append(contentsOf: newModels)
 				self.operationInProgress = false
 			}
 		}
-		
+
+	}
+
+	func deleteDocuments(_ selectedDocuments: [FileModel], completion: @escaping (Set<String>) -> Void) {
+		let messageIds = Set(selectedDocuments.compactMap(\.relatedChatMessageId))
+		guard !messageIds.isEmpty else {
+			return
+		}
+
+		operationInProgress = true
+		CoreContext.shared.doOnCoreQueue { _ in
+			for messageId in messageIds {
+				if let message = self.conversationModel.chatRoom.findMessage(messageId: messageId) {
+					self.conversationModel.chatRoom.deleteMessage(message: message)
+				}
+			}
+
+			self.conversationModel.getContentTextMessage(chatRoom: self.conversationModel.chatRoom)
+
+			DispatchQueue.main.async {
+				let removedDocuments = self.documentsList.filter {
+					guard let messageId = $0.relatedChatMessageId else { return false }
+					return messageIds.contains(messageId)
+				}
+
+				removedDocuments.forEach { $0.destroy() }
+				self.documentsList.removeAll {
+					guard let messageId = $0.relatedChatMessageId else { return false }
+					return messageIds.contains(messageId)
+				}
+				self.totalDocumentsCount = max(0, self.totalDocumentsCount - removedDocuments.count)
+				self.operationInProgress = false
+				ToastViewModel.shared.show("Success_message_deleted")
+				completion(messageIds)
+			}
+		}
 	}
 
 	// MARK: - Mapping Content -> FileModel
@@ -99,7 +134,7 @@ final class ConversationDocumentsListViewModel: ObservableObject {
 			let timestamp = documentContent.creationTimestamp
 
 			if path.isEmpty || name.isEmpty { continue }
-			
+
 			let ephemeral: Bool
 			if let messageId = documentContent.relatedChatMessageId {
 				if let chatMessage = self.conversationModel.chatRoom.findMessage(messageId: messageId) {
@@ -118,7 +153,8 @@ final class ConversationDocumentsListViewModel: ObservableObject {
 				fileCreationTimestamp: Int64(timestamp),
 				isEncrypted: isEncrypted,
 				originalPath: originalPath,
-				isFromEphemeralMessage: ephemeral
+				isFromEphemeralMessage: ephemeral,
+				relatedChatMessageId: documentContent.relatedChatMessageId
 			)
 
 			list.append(model)

@@ -32,12 +32,16 @@ final class SoundPlayer {
 			print("Sound not found")
 			return
 		}
-		
-		do {
-			try configureAudio(.notification)
-		} catch {
-			print("Audio session error: \(error)")
-		}
+
+		play(url: url)
+	}
+
+	func playOutgoingMessage() {
+		playIncomingMessage()
+	}
+
+	private func play(url: URL) {
+		configureNotificationAudioSession()
 
 		do {
 			player = try AVAudioPlayer(contentsOf: url)
@@ -45,6 +49,14 @@ final class SoundPlayer {
 			player?.play()
 		} catch {
 			print("Audio error:", error)
+		}
+	}
+
+	private func configureNotificationAudioSession() {
+		do {
+			try configureAudio(.notification)
+		} catch {
+			print("Audio session error: \(error)")
 		}
 	}
 }

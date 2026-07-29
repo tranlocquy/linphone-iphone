@@ -929,7 +929,6 @@ struct ContentView: View {
 												conversationsListViewModel: $conversationsListViewModel,
 												isShowStartConversationFragment: $isShowStartConversationFragment,
 												showLeaveConversationPopup: $showLeaveConversationPopup,
-						   						showDeleteConversationPopup: $showDeleteConversationPopup,
 						   						showDeleteConversationHistoryPopup: $showDeleteConversationHistoryPopup,
 												isShowRemoveParticipantPopup: $isShowRemoveParticipantPopup,
 												text: $text,
@@ -2248,7 +2247,6 @@ struct ConversationsContainer: View {
 	@Binding var isShowStartConversationFragment: Bool
 	
 	@Binding var showLeaveConversationPopup: Bool
-	@Binding var showDeleteConversationPopup: Bool
 	@Binding var showDeleteConversationHistoryPopup: Bool
 	@Binding var isShowRemoveParticipantPopup: Bool
 	
@@ -2263,7 +2261,6 @@ struct ConversationsContainer: View {
 					text: $text,
 					isShowStartConversationFragment: $isShowStartConversationFragment,
 					showLeaveConversationPopup: $showLeaveConversationPopup,
-					showDeleteConversationPopup: $showDeleteConversationPopup,
 					showDeleteConversationHistoryPopup: $showDeleteConversationHistoryPopup,
 					isShowRemoveParticipantPopup: $isShowRemoveParticipantPopup
 				)

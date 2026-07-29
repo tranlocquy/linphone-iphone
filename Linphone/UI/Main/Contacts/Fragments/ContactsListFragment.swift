@@ -28,11 +28,24 @@ struct ContactsListFragment: View {
 	
 	@Binding var showingSheet: Bool
 	
-    var startCallFunc: (_ addr: Address) -> Void
+	var startCallFunc: (_ addr: Address) -> Void
+	var allowsSwipeToDelete: Bool = false
 	
 	var body: some View {
 		ForEach(Array(contactsManager.avatarListModel.enumerated()), id: \.element.id) { index, contactAvatarModel in
 			ContactRow(contactAvatarModel: contactAvatarModel, index: index, showingSheet: $showingSheet, startCallFunc: startCallFunc)
+				.swipeActions(edge: .trailing, allowsFullSwipe: true) {
+					if allowsSwipeToDelete &&
+						!contactAvatarModel.isReadOnly &&
+						!AppServices.corePreferences.hideContactEdition {
+						Button(role: .destructive) {
+							contactsListViewModel.deleteContact(contactAvatarModel)
+						} label: {
+							Image(systemName: "trash")
+								.accessibilityLabel(Text("contact_details_delete"))
+						}
+					}
+				}
 		}
 	}
 }

@@ -30,34 +30,33 @@ struct ConversationsFragment: View {
 	@State var showingSheet: Bool = false
 	
 	@Binding var showLeaveConversationPopup: Bool
-	@Binding var showDeleteConversationPopup: Bool
 	@Binding var showDeleteConversationHistoryPopup: Bool
 	@Binding var isShowRemoveParticipantPopup: Bool
 	
 	var body: some View {
 		ZStack {
 			if #available(iOS 16.0, *), idiom != .pad {
-				ConversationsListFragment(text: $text, showingSheet: $showingSheet)
+				ConversationsListFragment(
+					text: $text,
+					showingSheet: $showingSheet
+				)
 					.sheet(isPresented: $showingSheet) {
 						ConversationsListBottomSheet(
 							showingSheet: $showingSheet,
 							showLeaveConversationPopup: $showLeaveConversationPopup,
-							showDeleteConversationPopup: $showDeleteConversationPopup,
 							showDeleteConversationHistoryPopup: $showDeleteConversationHistoryPopup
 						)
-						.presentationDetents(
-							conversationsListViewModel.selectedConversation != nil && !conversationsListViewModel.selectedConversation!.isReadOnly
-							? [.fraction(0.4)]
-							: [.fraction(0.1)]
-						)
+						.presentationDetents([.fraction(0.4)])
 					}
 			} else {
-				ConversationsListFragment(text: $text, showingSheet: $showingSheet)
+				ConversationsListFragment(
+					text: $text,
+					showingSheet: $showingSheet
+				)
 					.halfSheet(showSheet: $showingSheet) {
 						ConversationsListBottomSheet(
 							showingSheet: $showingSheet,
 							showLeaveConversationPopup: $showLeaveConversationPopup,
-							showDeleteConversationPopup: $showDeleteConversationPopup,
 							showDeleteConversationHistoryPopup: $showDeleteConversationHistoryPopup
 						)
                         .environmentObject(conversationsListViewModel)

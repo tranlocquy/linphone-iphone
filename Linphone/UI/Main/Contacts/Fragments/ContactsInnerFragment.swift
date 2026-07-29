@@ -77,7 +77,12 @@ struct ContactsInnerFragment: View {
 				
 				VStack {
 					List {
-						ContactsListFragment(showingSheet: $showingSheet, startCallFunc: {_ in })}
+						ContactsListFragment(
+							showingSheet: $showingSheet,
+							startCallFunc: { _ in },
+							allowsSwipeToDelete: true
+						)
+					}
 					.safeAreaInset(edge: .top, content: {
 						Spacer()
 							.frame(height: 12)
