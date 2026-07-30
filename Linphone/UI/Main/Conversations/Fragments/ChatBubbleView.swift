@@ -183,10 +183,10 @@ struct ChatBubbleView: View {
 											Spacer()
 										}
 
-										VStack(alignment: eventLogMessage.message.isOutgoing ? .trailing : .leading) {
+										VStack(alignment: eventLogMessage.message.isOutgoing ? .trailing : .leading, spacing: 0) {
 											if !eventLogMessage.message.reactions.isEmpty {
 												messageReactions()
-													.padding(.bottom, -4)
+													.padding(.bottom, -6)
 													.offset(x: eventLogMessage.message.isOutgoing ? -10 : 10)
 													.zIndex(1)
 											}
@@ -544,24 +544,52 @@ struct ChatBubbleView: View {
 			ForEach(Array(reactionRows.enumerated()), id: \.offset) { rowIndex, row in
 				HStack(spacing: 7) {
 					ForEach(Array(row.enumerated()), id: \.element.id) { reactionIndex, reaction in
-						HStack(spacing: 2) {
-							Text(reaction.emoji)
-								.default_text_style(styleSize: 14.4)
+						let badgeColor = eventLogMessage.message.isOutgoing
+							? Color.blueInfo500.opacity(0.22)
+							: Color.orangeMain100
+						let tailAlignment: Alignment = eventLogMessage.message.isOutgoing
+							? .bottomLeading
+							: .bottomTrailing
+						let tailDirection: CGFloat = eventLogMessage.message.isOutgoing ? -1 : 1
 
-							if reaction.count > 1 {
-								Text("\(reaction.count)")
-									.default_text_style_600(styleSize: 12)
-									.foregroundStyle(Color.grayMain2c700)
+						ZStack(alignment: tailAlignment) {
+							Circle()
+								.fill(badgeColor)
+								.frame(width: 6, height: 6)
+								.overlay(
+									Circle()
+										.stroke(.white, lineWidth: 2)
+								)
+								.offset(x: tailDirection * 10, y: 13)
+
+							Circle()
+								.fill(badgeColor)
+								.frame(width: 12, height: 12)
+								.overlay(
+									Circle()
+										.stroke(.white, lineWidth: 3)
+								)
+								.offset(x: tailDirection * 4, y: 6)
+
+							HStack(spacing: 2) {
+								Text(reaction.emoji)
+									.default_text_style(styleSize: 14.4)
+
+								if reaction.count > 1 {
+									Text("\(reaction.count)")
+										.default_text_style_600(styleSize: 12)
+										.foregroundStyle(Color.grayMain2c700)
+								}
 							}
+							.padding(.vertical, 7.2)
+							.padding(.horizontal, 12)
+							.background(badgeColor)
+							.clipShape(Capsule())
+							.overlay(
+								Capsule()
+									.stroke(.white, lineWidth: 3.6)
+							)
 						}
-						.padding(.vertical, 7.2)
-						.padding(.horizontal, 12)
-						.background(eventLogMessage.message.isOutgoing ? Color.blueInfo500.opacity(0.22) : Color.orangeMain100)
-						.cornerRadius(24)
-						.overlay(
-							RoundedRectangle(cornerRadius: 24)
-								.stroke(.white, lineWidth: 3.6)
-						)
 						.offset(y: (rowIndex + reactionIndex).isMultiple(of: 2) ? -3 : 3)
 					}
 				}

@@ -127,9 +127,10 @@ class AccountLoginViewModel: ObservableObject {
 				// And we ensure the account will start the registration process
 				accountParams.registerEnabled = true
 				
-				if accountParams.pushNotificationAllowed {
-					accountParams.pushNotificationAllowed = true
-					accountParams.remotePushNotificationAllowed = true
+				accountParams.pushNotificationAllowed = true
+				accountParams.remotePushNotificationAllowed = true
+				if let pushConfig = accountParams.pushNotificationConfig {
+					CoreContext.configurePushNotificationConfig(pushConfig)
 				}
 #if DEBUG
 				let pushEnvironment = ".dev"

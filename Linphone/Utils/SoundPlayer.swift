@@ -22,6 +22,7 @@ import AVFoundation
 final class SoundPlayer {
 	static let shared = SoundPlayer()
 
+	private let messageSoundVolume: Float = 0.35
 	private var player: AVAudioPlayer?
 
 	func playIncomingMessage() {
@@ -45,6 +46,7 @@ final class SoundPlayer {
 
 		do {
 			player = try AVAudioPlayer(contentsOf: url)
+			player?.volume = messageSoundVolume
 			player?.prepareToPlay()
 			player?.play()
 		} catch {

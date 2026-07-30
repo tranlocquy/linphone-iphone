@@ -188,6 +188,7 @@ class CoreContext: ObservableObject {
 			
 			
 			self.mCore.callkitEnabled = true
+			self.configurePushNotifications()
 			self.mCore.pushNotificationEnabled = true
 			
 			let appGitVersion = AppGitInfo.commit
@@ -568,6 +569,65 @@ class CoreContext: ObservableObject {
 			newParams?.remotePushNotificationAllowed = params.pushNotificationAllowed
 			account.params = newParams
 		}
+	}
+
+	static func configurePushNotificationConfig(_ pushConfig: PushNotificationConfig) {
+		guard let teamID = Bundle.main.object(forInfoDictionaryKey: "APNS_TEAM_ID") as? String,
+			  !teamID.isEmpty,
+			  !teamID.contains("$("),
+			  let bundleIdentifier = Bundle.main.bundleIdentifier,
+			  !bundleIdentifier.isEmpty else {
+			Log.error("[PushNotifications] Missing APNS_TEAM_ID or bundle identifier")
+			return
+		}
+
+		let expectedParamPrefix = "\(teamID).\(bundleIdentifier)."
+		if let currentParam = pushConfig.param,
+		   !currentParam.isEmpty,
+		   !currentParam.hasPrefix(expectedParamPrefix) {
+			pushConfig.param = ""
+		}
+
+		pushConfig.teamId = teamID
+		pushConfig.bundleIdentifier = bundleIdentifier
+#if DEBUG
+		pushConfig.provider = "apns.dev"
+#else
+		pushConfig.provider = "apns"
+#endif
+	}
+
+	private func configurePushNotifications() {
+		if let corePushConfig = mCore.pushNotificationConfig {
+			CoreContext.configurePushNotificationConfig(corePushConfig)
+		}
+
+		let migrationKey = "custom_apns_defaults_applied"
+		let shouldEnableExistingAccounts = !(mCore.config?.getBool(
+			section: "app",
+			key: migrationKey,
+			defaultValue: false
+		) ?? false)
+
+		for account in mCore.accountList {
+			guard let newParams = account.params?.clone(),
+				  let pushConfig = newParams.pushNotificationConfig else {
+				continue
+			}
+
+			CoreContext.configurePushNotificationConfig(pushConfig)
+			if shouldEnableExistingAccounts {
+				newParams.pushNotificationAllowed = true
+				newParams.remotePushNotificationAllowed = true
+			}
+			account.params = newParams
+		}
+
+		if shouldEnableExistingAccounts {
+			mCore.config?.setBool(section: "app", key: migrationKey, value: true)
+		}
+
+		Log.info("[PushNotifications] APNs identity configured for SIP registration")
 	}
 	
 	func copyDatabaseFileToDocumentsDirectory() {

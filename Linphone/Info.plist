@@ -148,5 +148,7 @@
 	<false/>
 	<key>APP_GROUP_NAME</key>
 	<string>$(APP_GROUP_NAME)</string>
+	<key>APNS_TEAM_ID</key>
+	<string>$(DEVELOPMENT_TEAM)</string>
 </dict>
 </plist>

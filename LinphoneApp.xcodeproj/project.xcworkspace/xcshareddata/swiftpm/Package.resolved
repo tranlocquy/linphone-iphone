@@ -1,5 +1,5 @@
 {
-  "originHash" : "d800a98e3387894319c62f4f5b3369f96258b42768e0e910b385fa8192ef4549",
+  "originHash" : "4618e7b65e574f5122733d29b56b334812d1e21deb3d87ec888cb1fa1c2f99d7",
   "pins" : [
     {
       "identity" : "abseil-cpp-binary",
@@ -133,15 +133,6 @@
       "state" : {
         "revision" : "a0bc79961d7be727d258d33d5a6b2f1023270ba1",
         "version" : "1.22.5"
-      }
-    },
-    {
-      "identity" : "linphone-sdk-swift-ios",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/BelledonneCommunications/linphone-sdk-swift-ios.git",
-      "state" : {
-        "revision" : "6d81a65d5fee9d06a8008787e873ff1dc392a19a",
-        "version" : "5.5.5"
       }
     },
     {

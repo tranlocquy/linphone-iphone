@@ -1456,6 +1456,14 @@
 					};
 					D719ABB22ABC67BF00B41C10 = {
 						CreatedOnToolsVersion = 14.3.1;
+						SystemCapabilities = {
+							com.apple.BackgroundModes = {
+								enabled = 1;
+							};
+							com.apple.Push = {
+								enabled = 1;
+							};
+						};
 					};
 					D7458F2E2E0BDCF4000C957A = {
 						CreatedOnToolsVersion = 16.4;
@@ -1491,10 +1499,10 @@
 			);
 			mainGroup = D719ABAA2ABC67BF00B41C10;
 			packageReferences = (
+				C618BF542D75CA03005A00E0 /* XCLocalSwiftPackageReference "../linphone-sdk/spm-ios/linphone-sdk-swift-ios" */,
 				D7D5AD7B2DD34E4D00016721 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */,
 				D7D5AD7C2DD34E7C00016721 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 				D7DF8BE42E2104D0003A3BC7 /* XCRemoteSwiftPackageReference "Elegant-Emoji-Picker" */,
-				D7127F822FE995D400631F65 /* XCRemoteSwiftPackageReference "linphone-sdk-swift-ios" */,
 				D789E4DB3017697C00C50846 /* XCRemoteSwiftPackageReference "CucumberSwift" */,
 			);
 			productRefGroup = D719ABB42ABC67BF00B41C10 /* Products */;
@@ -2589,23 +2597,14 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		C618BF542D75CA03005A00E0 /* XCLocalSwiftPackageReference "../linphone-sdk/spm-ios/linphone-sdk-swift-ios" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../linphone-sdk/spm-ios/linphone-sdk-swift-ios";
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
-		C618BF542D75CA03005A00E0 /* XCRemoteSwiftPackageReference "linphone-sdk-swift-ios" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://gitlab.linphone.org/BC/public/linphone-sdk-swift-ios.git";
-			requirement = {
-				branch = stable;
-				kind = branch;
-			};
-		};
-		D7127F822FE995D400631F65 /* XCRemoteSwiftPackageReference "linphone-sdk-swift-ios" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/BelledonneCommunications/linphone-sdk-swift-ios.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 5.5.5;
-			};
-		};
 		D789E4DB3017697C00C50846 /* XCRemoteSwiftPackageReference "CucumberSwift" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/Tyler-Keith-Thompson/CucumberSwift";
@@ -2643,12 +2642,12 @@
 /* Begin XCSwiftPackageProductDependency section */
 		C618BF552D75CA03005A00E0 /* linphonesw */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = C618BF542D75CA03005A00E0 /* XCRemoteSwiftPackageReference "linphone-sdk-swift-ios" */;
+			package = C618BF542D75CA03005A00E0 /* XCLocalSwiftPackageReference "../linphone-sdk/spm-ios/linphone-sdk-swift-ios" */;
 			productName = linphonesw;
 		};
 		C618BF572D75CA0D005A00E0 /* linphonesw */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = C618BF542D75CA03005A00E0 /* XCRemoteSwiftPackageReference "linphone-sdk-swift-ios" */;
+			package = C618BF542D75CA03005A00E0 /* XCLocalSwiftPackageReference "../linphone-sdk/spm-ios/linphone-sdk-swift-ios" */;
 			productName = linphonesw;
 		};
 		D789E4DC3017697C00C50846 /* CucumberSwift */ = {
