@@ -315,12 +315,6 @@ struct CallView: View {
 		previewVideoOffsetPreviousDrag = .zero
 	}
 
-	private func presentInCallMessageComposer() {
-		withAnimation(.easeInOut(duration: 0.2)) {
-			isInCallMessageComposerPresented.toggle()
-		}
-	}
-
 	private func dismissInCallMessageComposer() {
 		withAnimation(.easeInOut(duration: 0.2)) {
 			isInCallMessageComposerPresented = false
@@ -530,23 +524,7 @@ struct CallView: View {
 									}
 								}
 
-				if callViewModel.isConference
-					&& !AppServices.corePreferences.disableChatFeature
-					&& callViewModel.chatEnabled {
-					Button {
-						presentInCallMessageComposer()
-					} label: {
-						Image("keyboard")
-							.renderingMode(.template)
-							.resizable()
-							.foregroundStyle(.white)
-							.frame(width: 30, height: 30)
-							.padding(.all, 10)
-					}
-					.accessibilityLabel(Text("call_action_show_messages"))
-				}
-								
-								Button {
+									Button {
 									callStatisticsSheet = true
 								} label: {
 									Image(callViewModel.qualityIcon)

@@ -96,6 +96,25 @@ struct BottomSheetContent: View {
                     .cornerRadius(40)
                     
                     Spacer()
+
+                    if !AppServices.corePreferences.disableChatFeature && callViewModel.chatEnabled {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                isInCallMessageComposerPresented.toggle()
+                            }
+                        } label: {
+                            Image("keyboard")
+                                .renderingMode(.template)
+                                .resizable()
+                                .foregroundStyle(.white)
+                                .frame(width: 32, height: 32)
+                        }
+                        .buttonStyle(PressedButtonStyle(buttonSize: buttonSize))
+                        .frame(width: buttonSize, height: buttonSize)
+                        .background(Color.gray500)
+                        .cornerRadius(40)
+                        .accessibilityLabel(Text("call_action_show_messages"))
+                    }
                     
                     if !SharedMainViewModel.shared.disableVideoCall {
                         ZStack {
@@ -440,32 +459,8 @@ struct BottomSheetContent: View {
 						}
 						
 						HStack(spacing: 0) {
-							if !AppServices.corePreferences.disableChatFeature && callViewModel.chatEnabled {
-								VStack {
-									Button {
-										withAnimation(.easeInOut(duration: 0.2)) {
-											isInCallMessageComposerPresented.toggle()
-										}
-									} label: {
-										HStack {
-											Image("keyboard")
-												.renderingMode(.template)
-												.resizable()
-												.foregroundStyle(.white)
-												.frame(width: 32, height: 32)
-										}
-									}
-									.buttonStyle(PressedButtonStyle(buttonSize: buttonSize))
-									.frame(width: buttonSize, height: buttonSize)
-									.background(Color.gray500)
-									.cornerRadius(40)
-									
-									Text("call_action_show_messages")
-										.foregroundStyle(.white)
-										.default_text_style(styleSize: 15)
-								}
+							Color.clear
 								.frame(width: basePortraitSize, height: buttonPortraitDimension)
-							}
 							
 							ZStack {
 								VStack {
@@ -585,30 +580,6 @@ struct BottomSheetContent: View {
 							.frame(width: basePortraitSize, height: buttonPortraitDimension)
 							.hidden()
 							
-							if AppServices.corePreferences.disableChatFeature || !callViewModel.chatEnabled {
-								VStack {
-									Button {
-									} label: {
-										HStack {
-											Image("video-camera")
-												.renderingMode(.template)
-												.resizable()
-												.foregroundStyle(.white)
-												.frame(width: 32, height: 32)
-										}
-									}
-									.buttonStyle(PressedButtonStyle(buttonSize: buttonSize))
-									.frame(width: buttonSize, height: buttonSize)
-									.background(Color.gray500)
-									.cornerRadius(40)
-									
-									Text("call_action_change_layout")
-										.foregroundStyle(.white)
-										.default_text_style(styleSize: 15)
-								}
-								.frame(width: basePortraitSize, height: buttonPortraitDimension)
-								.hidden()
-							}
 						}
 					} else {
 						HStack {
@@ -846,32 +817,8 @@ struct BottomSheetContent: View {
 								.frame(width: baseLandscapeSize, height: buttonLandscapeDimension)
 							}
 							
-							if !AppServices.corePreferences.disableChatFeature && callViewModel.chatEnabled {
-								VStack {
-									Button {
-										withAnimation(.easeInOut(duration: 0.2)) {
-											isInCallMessageComposerPresented.toggle()
-										}
-									} label: {
-										HStack {
-											Image("keyboard")
-												.renderingMode(.template)
-												.resizable()
-												.foregroundStyle(.white)
-												.frame(width: 32, height: 32)
-										}
-									}
-									.buttonStyle(PressedButtonStyle(buttonSize: buttonSize))
-									.frame(width: buttonSize, height: buttonSize)
-									.background(Color.gray500)
-									.cornerRadius(40)
-									
-									Text("call_action_show_messages")
-										.foregroundStyle(.white)
-										.default_text_style(styleSize: 15)
-								}
+							Color.clear
 								.frame(width: baseLandscapeSize, height: buttonLandscapeDimension)
-							}
 							
 							ZStack {
 								VStack {
