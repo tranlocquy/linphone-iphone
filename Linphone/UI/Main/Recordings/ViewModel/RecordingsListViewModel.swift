@@ -67,6 +67,14 @@ class RecordingsListViewModel: ObservableObject {
 		}
 	}
 
+	func deleteRecording(_ recording: RecordingModel) {
+		recordings.removeAll { $0.filePath == recording.filePath }
+		if selectedRecording?.filePath == recording.filePath {
+			selectedRecording = nil
+		}
+		recording.delete()
+	}
+
 	private func computeList(filter: String) {
 		var list: [RecordingModel] = []
 		
