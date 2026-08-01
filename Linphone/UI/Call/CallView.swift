@@ -32,6 +32,7 @@ struct CallView: View {
 	@ObservedObject private var coreContext = CoreContext.shared
 	@ObservedObject private var telecomManager = TelecomManager.shared
 	@ObservedObject private var contactsManager = ContactsManager.shared
+	@StateObject private var keyboard = KeyboardResponder()
 	
 	@EnvironmentObject private var callViewModel: CallViewModel
 	
@@ -59,6 +60,10 @@ struct CallView: View {
 	@State var displayVideo = false
 	@State private var previewVideoOffset = CGSize.zero
 	@State private var previewVideoOffsetPreviousDrag = CGSize.zero
+	@State private var isInCallMessageComposerPresented = false
+	@State private var inCallMessageText = ""
+	@State private var inCallMessageFieldHeight: CGFloat = 36
+	@FocusState private var isInCallMessageTextFocused: Bool
 	
 	@Binding var fullscreenVideo: Bool
 	@State var isShowCallsListFragment: Bool = false
@@ -281,11 +286,176 @@ struct CallView: View {
 				}
 			}
 		}
+		.onChange(of: isInCallMessageComposerPresented) { isPresented in
+			resetPreviewVideoPosition()
+
+			if isPresented {
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+					isInCallMessageTextFocused = true
+				}
+			} else {
+				isInCallMessageTextFocused = false
+				callViewModel.setInCallComposing(isComposing: false)
+			}
+		}
+		.onChange(of: currentOffset) { _ in
+			resetPreviewVideoPosition()
+		}
+		.onChange(of: orientation) { _ in
+			resetPreviewVideoPosition()
+		}
+		.onChange(of: fullscreenVideo) { _ in
+			resetPreviewVideoPosition()
+		}
 		.id("\(telecomManager.callInProgress)-\(telecomManager.callDisplayed)-\(callViewModel.callsCounter)-\(isShowConversationFragment)")
+	}
+
+	private func resetPreviewVideoPosition() {
+		previewVideoOffset = .zero
+		previewVideoOffsetPreviousDrag = .zero
+	}
+
+	private func presentInCallMessageComposer() {
+		withAnimation(.easeInOut(duration: 0.2)) {
+			isInCallMessageComposerPresented.toggle()
+		}
+	}
+
+	private func dismissInCallMessageComposer() {
+		withAnimation(.easeInOut(duration: 0.2)) {
+			isInCallMessageComposerPresented = false
+		}
+	}
+
+	private func sendInCallMessage() {
+		let message = inCallMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !message.isEmpty else {
+			return
+		}
+
+		callViewModel.sendMessageDuringCall(messageText: message)
+		inCallMessageText = ""
+		inCallMessageFieldHeight = 36
+		isInCallMessageTextFocused = true
+	}
+
+	private func updateInCallMessageFieldHeight(availableWidth: CGFloat) {
+		let text = inCallMessageText.isEmpty ? " " : inCallMessageText
+		let textWidth = max(120, availableWidth - 118)
+		let bounds = (text as NSString).boundingRect(
+			with: CGSize(width: textWidth, height: .greatestFiniteMagnitude),
+			options: [.usesLineFragmentOrigin, .usesFontLeading],
+			attributes: [.font: UIFont.systemFont(ofSize: 15)],
+			context: nil
+		)
+
+		withAnimation(.easeInOut(duration: 0.15)) {
+			inCallMessageFieldHeight = min(max(36, ceil(bounds.height) + 14), 112)
+		}
+	}
+
+	private var inCallMessageComposerHeight: CGFloat {
+		inCallMessageFieldHeight + 24
+	}
+
+	private func keyboardOverlap(geometry: GeometryProxy) -> CGFloat {
+		guard isInCallMessageComposerPresented, keyboard.currentFrame != .zero else {
+			return 0
+		}
+
+		return max(0, geometry.frame(in: .global).maxY - keyboard.currentFrame.minY)
+	}
+
+	@ViewBuilder
+	private func inCallMessageComposer(availableWidth: CGFloat, keyboardOverlap: CGFloat) -> some View {
+		VStack(spacing: 0) {
+			Spacer()
+
+			HStack(alignment: .bottom, spacing: 10) {
+				Button {
+					dismissInCallMessageComposer()
+				} label: {
+					Image(systemName: "keyboard.chevron.compact.down")
+						.font(.system(size: 19, weight: .medium))
+						.foregroundStyle(.white)
+						.frame(width: 38, height: 38)
+						.background(Color.gray500)
+						.clipShape(Circle())
+				}
+				.accessibilityLabel(Text("Dismiss keyboard"))
+
+				HStack(alignment: .bottom, spacing: 6) {
+					Group {
+						if #available(iOS 16.0, *) {
+							TextField("conversation_text_field_hint", text: $inCallMessageText, axis: .vertical)
+								.lineLimit(1...5)
+								.submitLabel(.send)
+								.onSubmit {
+									sendInCallMessage()
+								}
+						} else {
+							ZStack(alignment: .topLeading) {
+								TextEditor(text: $inCallMessageText)
+									.padding(.horizontal, -5)
+									.padding(.vertical, -7)
+
+								if inCallMessageText.isEmpty {
+									Text("conversation_text_field_hint")
+										.foregroundStyle(Color.gray300)
+										.allowsHitTesting(false)
+								}
+							}
+						}
+					}
+					.default_text_style(styleSize: 15)
+					.foregroundStyle(.black)
+					.focused($isInCallMessageTextFocused)
+					.frame(height: inCallMessageFieldHeight)
+					.onChange(of: inCallMessageText) { message in
+						updateInCallMessageFieldHeight(availableWidth: availableWidth)
+						callViewModel.setInCallComposing(
+							isComposing: !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+						)
+					}
+
+					Button {
+						sendInCallMessage()
+					} label: {
+						Image(systemName: "arrow.up.circle.fill")
+							.font(.system(size: 30, weight: .semibold))
+							.foregroundStyle(
+								inCallMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+									? Color.gray300
+									: Color.orangeMain500
+							)
+					}
+					.disabled(inCallMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+					.accessibilityLabel(Text("Send"))
+				}
+				.padding(.leading, 14)
+				.padding(.trailing, 5)
+				.padding(.vertical, 4)
+				.background(.white)
+				.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+			}
+			.padding(.horizontal, 12)
+			.padding(.vertical, 8)
+			.background(Color.gray900.opacity(0.96))
+			.padding(.bottom, keyboardOverlap)
+		}
+		.animation(.easeOut(duration: 0.25), value: keyboardOverlap)
+			.onAppear {
+				updateInCallMessageFieldHeight(availableWidth: availableWidth)
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+					isInCallMessageTextFocused = true
+				}
+			}
 	}
 	
 	@ViewBuilder
 	func innerView(geometry: GeometryProxy, isLandscape: Bool, minHeight: CGFloat, maxHeight: CGFloat, topBarCallCounter: CGFloat, minBottomSheetHeight: CGFloat, maxBottomSheetHeight: CGFloat) -> some View {
+		let activeKeyboardOverlap = keyboardOverlap(geometry: geometry)
+
 		ZStack(alignment: .bottom) {
 			VStack(spacing: 0) {
 				if !fullscreenVideo || (fullscreenVideo && telecomManager.isPausedByRemote) {
@@ -359,6 +529,22 @@ struct CallView: View {
 											.padding(.horizontal)
 									}
 								}
+
+				if callViewModel.isConference
+					&& !AppServices.corePreferences.disableChatFeature
+					&& callViewModel.chatEnabled {
+					Button {
+						presentInCallMessageComposer()
+					} label: {
+						Image("keyboard")
+							.renderingMode(.template)
+							.resizable()
+							.foregroundStyle(.white)
+							.frame(width: 30, height: 30)
+							.padding(.all, 10)
+					}
+					.accessibilityLabel(Text("call_action_show_messages"))
+				}
 								
 								Button {
 									callStatisticsSheet = true
@@ -455,19 +641,29 @@ struct CallView: View {
 				
 				simpleCallView(geometry: geometry, minBottomSheetHeight: minBottomSheetHeight, isLandscape: isLandscape, topBarCallCounter: topBarCallCounter)
 					.background(Color.gray900)
+					.padding(
+						.bottom,
+						isInCallMessageComposerPresented
+							? activeKeyboardOverlap + inCallMessageComposerHeight
+							: 0
+					)
+					.animation(.easeOut(duration: 0.25), value: keyboard.currentHeight)
 					.safeAreaInset(edge: .bottom) {
-						if !fullscreenVideo || (fullscreenVideo && telecomManager.isPausedByRemote) {
-							Color.clear.frame(height: minHeight)
+						if (!fullscreenVideo || (fullscreenVideo && telecomManager.isPausedByRemote))
+							&& !isInCallMessageComposerPresented {
+							Color.clear.frame(height: currentOffset)
 						}
 					}
 				
-				if !fullscreenVideo || (fullscreenVideo && telecomManager.isPausedByRemote) {
+				if (!fullscreenVideo || (fullscreenVideo && telecomManager.isPausedByRemote))
+					&& !isInCallMessageComposerPresented {
 					Color.gray600
 						.frame(height: 1)
 				}
 			}
 			
-			if !fullscreenVideo || (fullscreenVideo && telecomManager.isPausedByRemote) {
+			if (!fullscreenVideo || (fullscreenVideo && telecomManager.isPausedByRemote))
+				&& !isInCallMessageComposerPresented {
 				if telecomManager.callStarted {
 					BottomSheetView(
 						content: BottomSheetContent(
@@ -485,6 +681,7 @@ struct CallView: View {
 							isShowStartCallFragment: $isShowStartCallFragment,
 							isShowCallsListFragment: $isShowCallsListFragment,
 							isShowParticipantsListFragment: $isShowParticipantsListFragment,
+							isInCallMessageComposerPresented: $isInCallMessageComposerPresented,
 							imageAudioRoute: $imageAudioRoute
 						),
 						minHeight: minHeight,
@@ -501,6 +698,13 @@ struct CallView: View {
 						pointingUp = -(((currentOffset - minHeight) / (maxHeight - minHeight)) - 0.5) * 2
 					}
 				}
+			}
+
+			if isInCallMessageComposerPresented {
+				inCallMessageComposer(
+					availableWidth: geometry.size.width,
+					keyboardOverlap: activeKeyboardOverlap
+				)
 			}
 		}
 		.background(!fullscreenVideo || (fullscreenVideo && telecomManager.isPausedByRemote) ? Color.gray600 : Color.gray900)
@@ -571,7 +775,9 @@ struct CallView: View {
 							}
 						}
 						.onTapGesture {
-							if telecomManager.remoteConfVideo {
+							if isInCallMessageComposerPresented {
+								dismissInCallMessageComposer()
+							} else if telecomManager.remoteConfVideo {
 								fullscreenVideo.toggle()
 							}
 						}
@@ -1352,7 +1558,11 @@ struct CallView: View {
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.background(Color.gray900)
 		.onTapGesture {
-			fullscreenVideo.toggle()
+			if isInCallMessageComposerPresented {
+				dismissInCallMessageComposer()
+			} else {
+				fullscreenVideo.toggle()
+			}
 		}
 		.onAppear {
 			optionsChangeLayout = 2
@@ -1860,7 +2070,11 @@ struct CallView: View {
 			.frame(maxWidth: .infinity, maxHeight: .infinity)
 			.background(Color.gray900)
 			.onTapGesture {
-				fullscreenVideo.toggle()
+				if isInCallMessageComposerPresented {
+					dismissInCallMessageComposer()
+				} else {
+					fullscreenVideo.toggle()
+				}
 			}
 		}
 	}
@@ -1963,7 +2177,9 @@ struct CallView: View {
 			}
 			.background(Color.gray900)
 			.onTapGesture {
-				if fullscreenVideo {
+				if isInCallMessageComposerPresented {
+					dismissInCallMessageComposer()
+				} else if fullscreenVideo {
 					fullscreenVideo.toggle()
 				}
 			}

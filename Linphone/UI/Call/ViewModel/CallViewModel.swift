@@ -1416,6 +1416,57 @@ class CallViewModel: ObservableObject {
 			}
 		}
 	}
+
+	func sendMessageDuringCall(messageText: String) {
+		let text = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !text.isEmpty, let call = currentCall else {
+			return
+		}
+
+		CoreContext.shared.doOnCoreQueue { _ in
+			guard let chatRoom = self.lookupCurrentCallConversation(call: call) else {
+				Log.error("\(CallViewModel.TAG) Can't send in-call message because no chat room is associated with the call")
+				DispatchQueue.main.async {
+					ToastViewModel.shared.show("Failed_to_create_conversation_error")
+				}
+				return
+			}
+
+			do {
+				let message = try chatRoom.createEmptyMessage()
+				message.addUtf8TextContent(text: text)
+				message.send()
+				chatRoom.stopComposing()
+
+				DispatchQueue.main.async {
+					SoundPlayer.shared.playOutgoingMessage()
+				}
+			} catch {
+				Log.error("\(CallViewModel.TAG) Failed to send in-call message: \(error.localizedDescription)")
+				DispatchQueue.main.async {
+					ToastViewModel.shared.show("Error: Failed to send message")
+				}
+			}
+		}
+	}
+
+	func setInCallComposing(isComposing: Bool) {
+		guard let call = currentCall else {
+			return
+		}
+
+		CoreContext.shared.doOnCoreQueue { _ in
+			guard let chatRoom = self.lookupCurrentCallConversation(call: call) else {
+				return
+			}
+
+			if isComposing {
+				chatRoom.composeTextMessage()
+			} else {
+				chatRoom.stopComposing()
+			}
+		}
+	}
 	
 	func lookupCurrentCallConversation(call: Call) -> ChatRoom? {
 		let localAddress = call.callLog?.localAddress

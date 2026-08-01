@@ -46,6 +46,7 @@ struct BottomSheetContent: View {
 	@Binding var isShowStartCallFragment: Bool
 	@Binding var isShowCallsListFragment: Bool
 	@Binding var isShowParticipantsListFragment: Bool
+	@Binding var isInCallMessageComposerPresented: Bool
 	
 	@Binding var imageAudioRoute: String
     
@@ -442,31 +443,16 @@ struct BottomSheetContent: View {
 							if !AppServices.corePreferences.disableChatFeature && callViewModel.chatEnabled {
 								VStack {
 									Button {
-										callViewModel.createConversation()
+										withAnimation(.easeInOut(duration: 0.2)) {
+											isInCallMessageComposerPresented.toggle()
+										}
 									} label: {
 										HStack {
-											if !callViewModel.operationInProgress {
-												Image("chat-teardrop-text")
-													.renderingMode(.template)
-													.resizable()
-													.foregroundStyle(.white)
-													.frame(width: 32, height: 32)
-											} else {
-												ProgressView()
-													.controlSize(.mini)
-													.progressViewStyle(CircularProgressViewStyle(tint: .white))
-													.frame(width: 32, height: 32, alignment: .center)
-													.onDisappear {
-														if SharedMainViewModel.shared.displayedConversation != nil {
-															SharedMainViewModel.shared.changeIndexView(indexViewInt: 2)
-															callViewModel.changeDisplayedChatRoom(conversationModel: SharedMainViewModel.shared.displayedConversation!)
-															SharedMainViewModel.shared.displayedConversation = nil
-															withAnimation {
-																telecomManager.callDisplayed = false
-															}
-														}
-													}
-											}
+											Image("keyboard")
+												.renderingMode(.template)
+												.resizable()
+												.foregroundStyle(.white)
+												.frame(width: 32, height: 32)
 										}
 									}
 									.buttonStyle(PressedButtonStyle(buttonSize: buttonSize))
@@ -863,31 +849,16 @@ struct BottomSheetContent: View {
 							if !AppServices.corePreferences.disableChatFeature && callViewModel.chatEnabled {
 								VStack {
 									Button {
-										callViewModel.createConversation()
+										withAnimation(.easeInOut(duration: 0.2)) {
+											isInCallMessageComposerPresented.toggle()
+										}
 									} label: {
 										HStack {
-											if !callViewModel.operationInProgress {
-												Image("chat-teardrop-text")
-													.renderingMode(.template)
-													.resizable()
-													.foregroundStyle(.white)
-													.frame(width: 32, height: 32)
-											} else {
-												ProgressView()
-													.controlSize(.mini)
-													.progressViewStyle(CircularProgressViewStyle(tint: .white))
-													.frame(width: 32, height: 32, alignment: .center)
-													.onDisappear {
-														if SharedMainViewModel.shared.displayedConversation != nil {
-															SharedMainViewModel.shared.changeIndexView(indexViewInt: 2)
-															callViewModel.changeDisplayedChatRoom(conversationModel: SharedMainViewModel.shared.displayedConversation!)
-															SharedMainViewModel.shared.displayedConversation = nil
-															withAnimation {
-																telecomManager.callDisplayed = false
-															}
-														}
-													}
-											}
+											Image("keyboard")
+												.renderingMode(.template)
+												.resizable()
+												.foregroundStyle(.white)
+												.frame(width: 32, height: 32)
 										}
 									}
 									.buttonStyle(PressedButtonStyle(buttonSize: buttonSize))
