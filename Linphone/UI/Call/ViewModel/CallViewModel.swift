@@ -61,6 +61,7 @@ class CallViewModel: ObservableObject {
 	@Published var isOneOneCall: Bool = false
 	@Published var isConference: Bool = false
 	@Published var videoDisplayed: Bool = false
+	@Published var callerVideoEnabled: Bool = false
 	@Published var chatEnabled: Bool = false
 	@Published var participantList: [ParticipantModel] = []
 	@Published var activeSpeakerParticipant: ParticipantModel?
@@ -233,6 +234,7 @@ class CallViewModel: ObservableObject {
 		DispatchQueue.main.async {
 			self.displayName = ""
 			self.avatarModel = nil
+			self.callerVideoEnabled = false
 		}
 		
 		coreContext.doOnCoreQueue { core in
@@ -255,9 +257,13 @@ class CallViewModel: ObservableObject {
 				let callsCounterTmp = core.calls.count
 				
 				var videoDisplayedTmp = false
+				var callerVideoEnabledTmp = false
 				do {
 					let params = try core.createCallParams(call: self.currentCall)
-					videoDisplayedTmp = params.videoEnabled && params.videoDirection == .SendRecv || params.videoDirection == .SendOnly
+					videoDisplayedTmp = params.videoEnabled
+						&& (params.videoDirection == .SendRecv || params.videoDirection == .SendOnly)
+					callerVideoEnabledTmp = params.videoEnabled
+						&& (params.videoDirection == .SendRecv || params.videoDirection == .RecvOnly)
 				} catch {
 					
 				}
@@ -381,6 +387,7 @@ class CallViewModel: ObservableObject {
 					self.myParticipantModel = nil
 					
 					self.videoDisplayed = videoDisplayedTmp
+					self.callerVideoEnabled = callerVideoEnabledTmp
 					self.isOneOneCall = isOneOneCallTmp
 					self.isEndToEndEncrypted = isEndToEndEncryptedTmp
 					self.isMediaEncrypted = isMediaEncryptedTmp
@@ -913,33 +920,125 @@ class CallViewModel: ObservableObject {
 			
 			do {
 				let params = try core.createCallParams(call: call)
-				
-				if !params.videoEnabled {
-					Log.info("\(CallViewModel.TAG) Video disabled in params, enabling it")
-					params.videoEnabled = true
-					params.videoDirection = .SendRecv
-				} else {
-					if params.videoDirection == .SendRecv || params.videoDirection == .SendOnly {
-						Log.info("\(CallViewModel.TAG) Video already enabled, switching to recv only")
-						params.videoDirection = .RecvOnly
-					} else {
-						Log.info("\(CallViewModel.TAG) Video already enabled, switching to send & recv")
-						params.videoDirection = .SendRecv
-					}
-				}
+				let isSending = params.videoEnabled
+					&& (params.videoDirection == .SendRecv || params.videoDirection == .SendOnly)
+				let isReceiving = params.videoEnabled
+					&& (params.videoDirection == .SendRecv || params.videoDirection == .RecvOnly)
+				let willSend = !isSending
+
+				params.videoEnabled = willSend || isReceiving
+				params.videoDirection = self.videoDirection(sending: willSend, receiving: isReceiving)
+				Log.info("\(CallViewModel.TAG) Local video will be \(willSend ? "enabled" : "disabled")")
 				
 				try call.update(params: params)
 				
-				let video = params.videoDirection == .SendRecv || params.videoDirection == .SendOnly
-				DispatchQueue.main.asyncAfter(deadline: .now() + (video ? 1 : 0)) {
-					if video {
+				DispatchQueue.main.asyncAfter(deadline: .now() + (willSend ? 1 : 0)) {
+					if willSend {
 						self.videoDisplayed = false
 					}
-					self.videoDisplayed = video
+					self.videoDisplayed = willSend
 				}
 			} catch {
 				Log.error("\(CallViewModel.TAG) Failed to update video params: \(error)")
 			}
+		}
+	}
+
+	func cycleVideoMode() {
+		coreContext.doOnCoreQueue { core in
+			guard let call = self.currentCall else { return }
+
+			guard call.state == .StreamsRunning else {
+				Log.warn("\(CallViewModel.TAG) cycleVideoMode called in invalid state: \(call.state), skipping update")
+				return
+			}
+
+			do {
+				let params = try core.createCallParams(call: call)
+				let isSending = params.videoEnabled
+					&& (params.videoDirection == .SendRecv || params.videoDirection == .SendOnly)
+				let isReceiving = params.videoEnabled
+					&& (params.videoDirection == .SendRecv || params.videoDirection == .RecvOnly)
+
+				let nextMode: (sending: Bool, receiving: Bool)
+				switch (isSending, isReceiving) {
+				case (true, true):
+					nextMode = (false, true)
+				case (false, true):
+					nextMode = (true, false)
+				default:
+					nextMode = (true, true)
+				}
+
+				params.videoEnabled = nextMode.sending || nextMode.receiving
+				params.videoDirection = self.videoDirection(
+					sending: nextMode.sending,
+					receiving: nextMode.receiving
+				)
+				try call.update(params: params)
+
+				DispatchQueue.main.async {
+					self.callerVideoEnabled = nextMode.receiving
+					if nextMode.sending && !isSending {
+						self.videoDisplayed = false
+						DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+							self.videoDisplayed = true
+						}
+					} else {
+						self.videoDisplayed = nextMode.sending
+					}
+				}
+
+				Log.info(
+					"\(CallViewModel.TAG) Cycled video mode to sending=\(nextMode.sending), receiving=\(nextMode.receiving)"
+				)
+			} catch {
+				Log.error("\(CallViewModel.TAG) Failed to cycle video mode: \(error)")
+			}
+		}
+	}
+
+	func toggleCallerVideo() {
+		coreContext.doOnCoreQueue { core in
+			guard let call = self.currentCall else { return }
+
+			guard call.state == .StreamsRunning else {
+				Log.warn("\(CallViewModel.TAG) toggleCallerVideo called in invalid state: \(call.state), skipping update")
+				return
+			}
+
+			do {
+				let params = try core.createCallParams(call: call)
+				let isSending = params.videoEnabled
+					&& (params.videoDirection == .SendRecv || params.videoDirection == .SendOnly)
+				let isReceiving = params.videoEnabled
+					&& (params.videoDirection == .SendRecv || params.videoDirection == .RecvOnly)
+				let willReceive = !isReceiving
+
+				params.videoEnabled = isSending || willReceive
+				params.videoDirection = self.videoDirection(sending: isSending, receiving: willReceive)
+				try call.update(params: params)
+
+				DispatchQueue.main.async {
+					self.callerVideoEnabled = willReceive
+				}
+				Log.info("\(CallViewModel.TAG) Caller video will be \(willReceive ? "enabled" : "disabled")")
+			} catch {
+				Log.error("\(CallViewModel.TAG) Failed to update caller video params: \(error)")
+			}
+		}
+	}
+
+	private func videoDirection(sending: Bool, receiving: Bool) -> MediaDirection {
+		switch (sending, receiving) {
+		case (true, true):
+			return .SendRecv
+		case (true, false):
+			return .SendOnly
+		case (false, true):
+			return .RecvOnly
+		case (false, false):
+			return .Inactive
 		}
 	}
 

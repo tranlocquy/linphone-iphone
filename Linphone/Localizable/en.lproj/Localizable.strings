@@ -109,7 +109,10 @@
 "bottom_navigation_meetings_label" = "Meetings";
 "call_action_attended_transfer" = "Attended transfer";
 "call_action_blind_transfer" = "Transfer";
+"call_action_caller_video" = "Caller video";
 "call_action_change_layout" = "Layout";
+"call_action_disable_caller_video" = "Disable caller video";
+"call_action_enable_caller_video" = "Enable caller video";
 "call_action_go_to_calls_list" = "Calls list";
 "call_action_hang_up" = "Hang up";
 "call_action_pause_call" = "Pause";
