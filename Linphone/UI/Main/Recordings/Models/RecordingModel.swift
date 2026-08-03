@@ -19,6 +19,7 @@
 
 import linphonesw
 import SwiftUI
+import AVFoundation
 
 class RecordingModel: ObservableObject {
 	static let TAG = "[Recording Model]"
@@ -32,10 +33,12 @@ class RecordingModel: ObservableObject {
 	var dateTime: String = ""
 	var formattedDuration: String = ""
 	var duration: Int = 0
+	var isVideo: Bool = false
 	
 	init(filePath: String, fileName: String, isLegacy: Bool = false) {
 		self.filePath = filePath
 		self.fileName = fileName
+		self.isVideo = ["mp4", "mov"].contains(URL(fileURLWithPath: filePath).pathExtension.lowercased())
 		
 		var sipUriTmp: String = ""
 		var displayNameTmp: String = ""
@@ -119,15 +122,26 @@ class RecordingModel: ObservableObject {
 			self.month = self.formattedMonthYear(timestamp: timestampTmp)
 			self.dateTime = self.formattedDateTime(timestamp: timestampTmp)
 			
-			do {
-			let audioPlayer = try core.createLocalPlayer(soundCardName: nil, videoDisplayName: nil, windowId: nil)
-				try? audioPlayer.open(filename: filePath)
-				self.duration = audioPlayer.duration
-				print("durationduration \(audioPlayer.duration) \((audioPlayer.duration/1000).convertDurationToString())")
-				self.formattedDuration = (audioPlayer.duration/1000).convertDurationToString()
-			} catch {
-				self.duration = 0
-				self.formattedDuration = "??:??"
+			if self.isVideo {
+				let asset = AVURLAsset(url: URL(fileURLWithPath: filePath))
+				let seconds = asset.duration.seconds
+				if seconds.isFinite && seconds >= 0 {
+					self.duration = Int(seconds * 1000)
+					self.formattedDuration = Int(seconds).convertDurationToString()
+				} else {
+					self.duration = 0
+					self.formattedDuration = "??:??"
+				}
+			} else {
+				do {
+					let audioPlayer = try core.createLocalPlayer(soundCardName: nil, videoDisplayName: nil, windowId: nil)
+					try? audioPlayer.open(filename: filePath)
+					self.duration = audioPlayer.duration
+					self.formattedDuration = (audioPlayer.duration/1000).convertDurationToString()
+				} catch {
+					self.duration = 0
+					self.formattedDuration = "??:??"
+				}
 			}
 		}
 	}

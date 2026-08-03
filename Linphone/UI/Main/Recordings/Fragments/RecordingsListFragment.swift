@@ -152,7 +152,7 @@ struct RecordingsListFragment: View {
 					HStack {
 						VStack {
 							HStack {
-								Image("phone")
+								Image(recording.isVideo ? "video-camera" : "phone")
 									.renderingMode(.template)
 									.resizable()
 									.frame(width: 25, height: 25)

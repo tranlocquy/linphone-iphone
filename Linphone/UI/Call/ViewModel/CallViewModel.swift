@@ -83,6 +83,7 @@ class CallViewModel: ObservableObject {
 	let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 	
 	var currentCall: Call?
+	private let callScreenRecorder = CallScreenRecorder.shared
 	
 	private var callDelegate: CallDelegate?
 	
@@ -428,6 +429,10 @@ class CallViewModel: ObservableObject {
                             self.isNotVerified = true
                             self.zrtpPopupDisplayed = true
                         }
+					}
+				}, onStateChanged: { (_: Call, state: Call.State, _: String) in
+					if state == .End || state == .Error || state == .Released {
+						self.stopScreenRecordingIfNeeded(showToast: false)
 					}
 				}, onStatsUpdated: { (_: Call, stats: CallStats) in
 					DispatchQueue.main.async {
@@ -1079,24 +1084,73 @@ class CallViewModel: ObservableObject {
 	
 	func toggleRecording() {
 		coreContext.doOnCoreQueue { _ in
-			if self.currentCall != nil && self.currentCall!.params != nil {
-				if self.currentCall!.params!.isRecording {
-					Log.info("[CallViewModel] Stopping call recording")
-					self.currentCall!.stopRecording()
-				} else {
-					Log.info("[CallViewModel] Starting call recording \(self.currentCall!.params!.isRecording)")
-					self.currentCall!.startRecording()
+			guard let call = self.currentCall, let params = call.params else { return }
+
+			if params.isRecording || self.callScreenRecorder.hasActiveRecording {
+				Log.info("[CallViewModel] Stopping call screen and audio recording")
+				if params.isRecording {
+					call.stopRecording()
 				}
-				
-				let isRecordingTmp = self.currentCall!.params!.isRecording
+
 				DispatchQueue.main.async {
-					self.isRecording = isRecordingTmp
-					
-					if isRecordingTmp {
-						ToastViewModel.shared.show("Success_call_is_being_recorded")
-					} else {
-						ToastViewModel.shared.show("Success_call_has_been_recorded")
+					self.isRecording = false
+				}
+				self.stopScreenRecordingIfNeeded(showToast: true)
+			} else {
+				Log.info("[CallViewModel] Starting call screen and audio recording")
+				let audioRecordingPath = params.recordFile
+				self.callScreenRecorder.start(audioRecordingPath: audioRecordingPath) { result in
+					switch result {
+					case .success:
+						Log.info("[CallViewModel] Screen recording started")
+					case .failure(let error):
+						Log.error("[CallViewModel] Screen recording failed to start; recording audio-only: \(error)")
 					}
+
+					// Start Linphone's mixed call audio only after ReplayKit is running so
+					// the WAV and screen video begin at the same point in time.
+					self.coreContext.doOnCoreQueue { _ in
+						guard call.state != .End && call.state != .Error && call.state != .Released else { return }
+						call.startRecording()
+						let audioRecordingStarted = call.params?.isRecording ?? false
+
+						DispatchQueue.main.async {
+							self.isRecording = audioRecordingStarted
+							if audioRecordingStarted {
+								ToastViewModel.shared.show("Success_call_is_being_recorded")
+							}
+						}
+
+						if !audioRecordingStarted {
+							Log.error("[CallViewModel] Linphone audio recording failed to start")
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private func stopScreenRecordingIfNeeded(showToast: Bool) {
+		guard callScreenRecorder.hasActiveRecording else {
+			if showToast {
+				DispatchQueue.main.async {
+					ToastViewModel.shared.show("Success_call_has_been_recorded")
+				}
+			}
+			return
+		}
+
+		callScreenRecorder.stop { result in
+			switch result {
+			case .success(let outputURL):
+				Log.info("[CallViewModel] Call screen recording saved to \(outputURL.path)")
+			case .failure(let error):
+				Log.error("[CallViewModel] Failed to save call screen recording; keeping audio fallback: \(error)")
+			}
+
+			if showToast {
+				DispatchQueue.main.async {
+					ToastViewModel.shared.show("Success_call_has_been_recorded")
 				}
 			}
 		}

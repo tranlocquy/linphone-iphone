@@ -234,7 +234,9 @@ class TelecomManager: ObservableObject {
 	private func makeRecordFilePath(address: String) -> String {
 		var filePath = "call_recording_sip_" + address.dropFirst(4) + "_on_"
 		
-		filePath = filePath.appending("\(Int(Date().timeIntervalSince1970)).mkv")
+		// WAV lets AVFoundation combine Linphone's reliable mixed call audio
+		// with the ReplayKit screen video when recording stops.
+		filePath = filePath.appending("\(Int(Date().timeIntervalSince1970)).wav")
 		
 		let writablePath = FileUtil.sharedContainerUrl().appendingPathComponent("Library/Recordings/\(filePath)")
 		return writablePath.path

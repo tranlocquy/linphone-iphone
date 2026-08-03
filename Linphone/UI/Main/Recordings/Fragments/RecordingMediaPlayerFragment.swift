@@ -18,6 +18,8 @@
  */
 
 import SwiftUI
+import AVKit
+import Photos
 
 struct RecordingMediaPlayerFragment: View {
 	
@@ -27,16 +29,22 @@ struct RecordingMediaPlayerFragment: View {
 	
 	@State private var showShareSheet: Bool = false
 	@State private var showPicker: Bool = false
+	@State private var showPhotosResult: Bool = false
+	@State private var photosResultMessage: String = ""
 	@State private var isSeeking: Bool = false
 	
 	@State private var lastValue: Double = -1.0
 	@State private var value: Double = 40.0
 	
 	@State private var timer: Timer?
+	@State private var videoPlayer: AVPlayer?
 	
 	
 	init(recording: RecordingModel) {
 		_recordingMediaPlayerViewModel = StateObject(wrappedValue: RecordingMediaPlayerViewModel(recording: recording))
+		_videoPlayer = State(initialValue: recording.isVideo
+			? AVPlayer(url: URL(fileURLWithPath: recording.filePath))
+			: nil)
 	}
 	
 	var body: some View {
@@ -92,7 +100,11 @@ struct RecordingMediaPlayerFragment: View {
 						
 						
 						Button {
-							showPicker = true
+							if recordingMediaPlayerViewModel.recording.isVideo {
+								saveVideoToPhotos()
+							} else {
+								showPicker = true
+							}
 						} label: {
 							Image("download-simple")
 								.renderingMode(.template)
@@ -102,6 +114,9 @@ struct RecordingMediaPlayerFragment: View {
 						}
 						.padding(.all, 6)
 						.padding(.top, 4)
+						.accessibilityLabel(recordingMediaPlayerViewModel.recording.isVideo
+							? "Save to Photos"
+							: "Save to Files")
 					}
 					.frame(maxWidth: .infinity)
 					.frame(height: 50)
@@ -109,37 +124,42 @@ struct RecordingMediaPlayerFragment: View {
 					.padding(.bottom, 4)
 					.background(.white)
 					
-					VStack {
-						Spacer()
-						
-						Image("music-notes")
-							.renderingMode(.template)
-							.resizable()
-							.frame(width: 80, height: 80)
-							.foregroundStyle(.white)
-						
-						Spacer()
-						
-						HStack(spacing: 0) {
-							Button {
-								if recordingMediaPlayerViewModel.isPlaying {
-									recordingMediaPlayerViewModel.pauseVoiceRecordPlayer()
-								} else {
-									recordingMediaPlayerViewModel.startVoiceRecordPlayer()
-									playProgress()
+					if recordingMediaPlayerViewModel.recording.isVideo {
+						VideoPlayer(player: videoPlayer)
+							.frame(maxWidth: .infinity, maxHeight: .infinity)
+							.background(.black)
+					} else {
+						VStack {
+							Spacer()
+
+							Image("music-notes")
+								.renderingMode(.template)
+								.resizable()
+								.frame(width: 80, height: 80)
+								.foregroundStyle(.white)
+
+							Spacer()
+
+							HStack(spacing: 0) {
+								Button {
+									if recordingMediaPlayerViewModel.isPlaying {
+										recordingMediaPlayerViewModel.pauseVoiceRecordPlayer()
+									} else {
+										recordingMediaPlayerViewModel.startVoiceRecordPlayer()
+										playProgress()
+									}
+								} label: {
+									Image(recordingMediaPlayerViewModel.isPlaying ? "pause-fill" : "play-fill")
+										.renderingMode(.template)
+										.resizable()
+										.frame(width: 25, height: 25)
+										.foregroundStyle(.white)
 								}
-							} label: {
-								Image(recordingMediaPlayerViewModel.isPlaying ? "pause-fill" : "play-fill")
-									.renderingMode(.template)
-									.resizable()
-									.frame(width: 25, height: 25)
-									.foregroundStyle(.white)
-							}
-							.frame(width: 50)
-							
-							let radius = geometry.size.height * 0.5
-							let barWidth = geometry.size.width - 120
-							ZStack(alignment: .leading) {
+								.frame(width: 50)
+
+								let radius = geometry.size.height * 0.5
+								let barWidth = geometry.size.width - 120
+								ZStack(alignment: .leading) {
 								Rectangle()
 									.foregroundColor(Color.orangeMain100)
 									.frame(width: barWidth, height: 5)
@@ -155,10 +175,10 @@ struct RecordingMediaPlayerFragment: View {
                                         .frame(width: 14, height: 14)
                                         .shadow(radius: 2)
                                         .offset(x: (self.value / 100) * barWidth - 7)
-							}
-							.frame(width: barWidth, height: 20)
-							.contentShape(Rectangle())
-							.gesture(
+								}
+								.frame(width: barWidth, height: 20)
+								.contentShape(Rectangle())
+								.gesture(
 								DragGesture(minimumDistance: 0)
 									.onChanged { gesture in
 										isSeeking = true
@@ -177,19 +197,19 @@ struct RecordingMediaPlayerFragment: View {
 										
 										lastValue = percent
 									}
-							)
+								)
 
-							
-							Text(recordingMediaPlayerViewModel.recording.formattedDuration)
-								.default_text_style_white_600(styleSize: 18)
-								.frame(maxWidth: .infinity, alignment: .center)
-								.lineLimit(1)
-								.frame(width: 70)
+								Text(recordingMediaPlayerViewModel.recording.formattedDuration)
+									.default_text_style_white_600(styleSize: 18)
+									.frame(maxWidth: .infinity, alignment: .center)
+									.lineLimit(1)
+									.frame(width: 70)
+							}
+							.padding(.bottom, 20)
 						}
-						.padding(.bottom, 20)
+						.frame(maxWidth: .infinity, maxHeight: .infinity)
+						.background(.black)
 					}
-					.frame(maxWidth: .infinity, maxHeight: .infinity)
-					.background(.black)
 				}
 			}
 			.sheet(isPresented: $showShareSheet) {
@@ -204,11 +224,31 @@ struct RecordingMediaPlayerFragment: View {
 						.edgesIgnoringSafeArea(.bottom)
 				}
 			}
+			.alert("Save to Photos", isPresented: $showPhotosResult) {
+				Button("OK", role: .cancel) {}
+			} message: {
+				Text(photosResultMessage)
+			}
 			.onAppear {
-				playProgress()
+				if recordingMediaPlayerViewModel.recording.isVideo {
+					configureVideoPlaybackAudio()
+					videoPlayer?.volume = 1.0
+					videoPlayer?.play()
+				} else {
+					playProgress()
+				}
 			}
 			.onDisappear {
-				recordingMediaPlayerViewModel.stopVoiceRecordPlayer()
+				timer?.invalidate()
+				if recordingMediaPlayerViewModel.recording.isVideo {
+					videoPlayer?.pause()
+					try? AVAudioSession.sharedInstance().setActive(
+						false,
+						options: .notifyOthersOnDeactivation
+					)
+				} else {
+					recordingMediaPlayerViewModel.stopVoiceRecordPlayer()
+				}
 			}
 		}
 		.navigationTitle("")
@@ -244,6 +284,45 @@ struct RecordingMediaPlayerFragment: View {
 			recordingMediaPlayerViewModel.stopVoiceRecordPlayer()
 			self.timer?.invalidate()
 			self.value = 0
+		}
+	}
+
+	private func saveVideoToPhotos() {
+		let recordingURL = URL(fileURLWithPath: recordingMediaPlayerViewModel.recording.filePath)
+
+		PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+			guard status == .authorized || status == .limited else {
+				DispatchQueue.main.async {
+					photosResultMessage = "Allow Photos access in Settings to save recordings."
+					showPhotosResult = true
+				}
+				return
+			}
+
+			PHPhotoLibrary.shared().performChanges {
+				PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: recordingURL)
+			} completionHandler: { success, error in
+				DispatchQueue.main.async {
+					if success {
+						photosResultMessage = "Video saved to Photos."
+					} else {
+						Log.error("[RecordingMediaPlayerFragment] Failed to save video to Photos: \(String(describing: error))")
+						photosResultMessage = "The video could not be saved to Photos."
+					}
+					showPhotosResult = true
+				}
+			}
+		}
+	}
+
+	private func configureVideoPlaybackAudio() {
+		do {
+			let session = AVAudioSession.sharedInstance()
+			try session.setCategory(.playback, mode: .moviePlayback)
+			try session.setActive(true)
+			Log.info("[RecordingMediaPlayerFragment] Video playback audio route: \(session.currentRoute)")
+		} catch {
+			Log.error("[RecordingMediaPlayerFragment] Failed to configure speaker playback: \(error)")
 		}
 	}
 }
