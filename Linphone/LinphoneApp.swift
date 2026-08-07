@@ -22,6 +22,7 @@ import linphonesw
 import UserNotifications
 import Intents
 import PushKit
+@preconcurrency import WatchConnectivity
 
 let accountTokenNotification = Notification.Name("AccountCreationTokenReceived")
 var displayedChatroomPeerAddr: String?
@@ -63,6 +64,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
 	func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
 		// Set up notifications
 		UNUserNotificationCenter.current().delegate = self
+		PhoneWatchMessageRelay.shared.start()
 
 		return true
 	}
@@ -383,5 +385,223 @@ struct MainViewSwitcher: View {
 				}
 			}
 			.id(colors.theme.name)
+	}
+}
+
+/// Relays SIP MESSAGE requests for the Watch when watchOS has suspended raw
+/// sockets outside a CallKit call. The request is accepted only when this
+/// iPhone is registered with the same SIP identity as the Watch.
+final class PhoneWatchMessageRelay: NSObject, WCSessionDelegate {
+	static let shared = PhoneWatchMessageRelay()
+
+	private var coreDelegate: CoreDelegateStub?
+	private var messageDelegates: [String: ChatMessageDelegateStub] = [:]
+	private var messageUUIDs: [String: UUID] = [:]
+
+	private override init() {
+		super.init()
+	}
+
+	func start() {
+		guard WCSession.isSupported() else { return }
+		let session = WCSession.default
+		session.delegate = self
+		session.activate()
+
+		CoreContext.shared.doOnCoreQueue { [weak self] core in
+			guard let self, self.coreDelegate == nil else { return }
+			let delegate = CoreDelegateStub(onMessageReceived: { [weak self] _, room, message in
+				self?.forwardIncoming(message: message, room: room)
+			})
+			self.coreDelegate = delegate
+			core.addDelegate(delegate: delegate)
+		}
+	}
+
+	func session(
+		_ session: WCSession,
+		activationDidCompleteWith activationState: WCSessionActivationState,
+		error: Error?
+	) {
+		if let error {
+			Log.error("[WatchMessageRelay] Activation failed: \(error.localizedDescription)")
+		}
+	}
+
+	func sessionDidBecomeInactive(_ session: WCSession) {}
+
+	func sessionDidDeactivate(_ session: WCSession) {
+		session.activate()
+	}
+
+	func session(
+		_ session: WCSession,
+		didReceiveMessage message: [String: Any],
+		replyHandler: @escaping ([String: Any]) -> Void
+	) {
+		handle(message, reply: replyHandler)
+	}
+
+	func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+		handle(userInfo, reply: nil)
+	}
+
+	private func handle(
+		_ payload: [String: Any],
+		reply: (([String: Any]) -> Void)?
+	) {
+		guard payload["linphoneWatchKind"] as? String == "send",
+			  let requestID = payload["requestID"] as? String,
+			  let sender = payload["sender"] as? String,
+			  let peer = payload["peer"] as? String,
+			  let text = payload["text"] as? String,
+			  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+			reply?(["ok": false, "error": "The Watch sent an invalid message request."])
+			return
+		}
+
+		DispatchQueue.main.async { [weak self] in
+			guard let self else { return }
+			CoreContext.shared.doOnCoreQueue { [weak self] core in
+				guard let self else { return }
+				guard let account = core.defaultAccount,
+					  let identity = account.params?.identityAddress else {
+					self.fail(
+						requestID: requestID,
+						reason: "Sign in to Linphone on the paired iPhone to send Watch messages.",
+						reply: reply
+					)
+					return
+				}
+
+				do {
+					let requestedIdentity = try Factory.Instance.createAddress(addr: sender)
+					guard identity.weakEqual(address2: requestedIdentity) else {
+						self.fail(
+							requestID: requestID,
+							reason: "Sign in on the iPhone with the same SIP account used by the Watch.",
+							reply: reply
+						)
+						return
+					}
+					guard account.state == .Ok else {
+						self.fail(
+							requestID: requestID,
+							reason: "The iPhone SIP account is not connected yet.",
+							reply: reply
+						)
+						return
+					}
+
+					let peerAddress = try Factory.Instance.createAddress(addr: peer)
+					let params = try core.createConferenceParams(conference: nil)
+					params.chatEnabled = true
+					params.groupEnabled = false
+					params.account = account
+					params.securityLevel = .None
+					params.chatParams?.backend = .Basic
+
+					let participants = [peerAddress]
+					let existingRoom = core.searchChatRoom(
+						params: params,
+						localAddr: identity,
+						remoteAddr: nil,
+						participants: participants
+					)
+					let room: ChatRoom
+					if let existingRoom {
+						room = existingRoom
+					} else {
+						room = try core.createChatRoom(params: params, participants: participants)
+					}
+
+					let message = try room.createMessageFromUtf8(message: text)
+					let delegate = ChatMessageDelegateStub(onMsgStateChanged: { [weak self] _, state in
+						self?.forwardStatus(requestID: requestID, state: state)
+					})
+					self.messageDelegates[requestID] = delegate
+					message.addDelegate(delegate: delegate)
+					message.send()
+					Log.info("[WatchMessageRelay] Relaying SIP message to \(peer)")
+					reply?(["ok": true])
+				} catch {
+					self.fail(
+						requestID: requestID,
+						reason: error.localizedDescription,
+						reply: reply
+					)
+				}
+			}
+		}
+	}
+
+	private func forwardStatus(requestID: String, state: ChatMessage.State) {
+		let mappedState: String
+		var error: String?
+		switch state {
+		case .Displayed:
+			mappedState = "read"
+		case .Delivered, .DeliveredToUser, .FileTransferDone:
+			mappedState = "delivered"
+		case .NotDelivered, .FileTransferError:
+			mappedState = "failed"
+			error = "The SIP server did not deliver this message."
+		case .Idle, .InProgress, .FileTransferInProgress, .PendingDelivery,
+			 .FileTransferCancelling, .Queued:
+			mappedState = "sending"
+		}
+
+		var payload: [String: Any] = [
+			"linphoneWatchKind": "status",
+			"requestID": requestID,
+			"state": mappedState
+		]
+		if let error { payload["error"] = error }
+		sendToWatch(payload)
+
+		if mappedState == "read" || mappedState == "failed" {
+			messageDelegates.removeValue(forKey: requestID)
+		}
+	}
+
+	private func forwardIncoming(message: ChatMessage, room: ChatRoom) {
+		guard let text = message.utf8Text, !text.isEmpty,
+			  let peer = message.fromAddress?.asStringUriOnly(),
+			  let recipient = room.localAddress?.asStringUriOnly() else { return }
+
+		let sourceID = message.messageId.isEmpty
+			? "\(message.time)-\(peer)-\(text)"
+			: message.messageId
+		let messageID = messageUUIDs[sourceID] ?? UUID()
+		messageUUIDs[sourceID] = messageID
+
+		sendToWatch([
+			"linphoneWatchKind": "incoming",
+			"messageID": messageID.uuidString,
+			"peer": peer,
+			"recipient": recipient,
+			"text": text,
+			"timestamp": TimeInterval(message.time)
+		])
+	}
+
+	private func fail(
+		requestID: String,
+		reason: String,
+		reply: (([String: Any]) -> Void)?
+	) {
+		Log.error("[WatchMessageRelay] \(reason)")
+		reply?(["ok": false, "error": reason])
+		sendToWatch([
+			"linphoneWatchKind": "status",
+			"requestID": requestID,
+			"state": "failed",
+			"error": reason
+		])
+	}
+
+	private func sendToWatch(_ payload: [String: Any]) {
+		guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+		WCSession.default.transferUserInfo(payload)
 	}
 }
