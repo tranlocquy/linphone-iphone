@@ -46,6 +46,7 @@ struct BottomSheetContent: View {
 	@Binding var isShowStartCallFragment: Bool
 	@Binding var isShowCallsListFragment: Bool
 	@Binding var isShowParticipantsListFragment: Bool
+	@Binding var isInCallMessageComposerPresented: Bool
 	
 	@Binding var imageAudioRoute: String
     
@@ -95,19 +96,40 @@ struct BottomSheetContent: View {
                     .cornerRadius(40)
                     
                     Spacer()
+
+                    if !AppServices.corePreferences.disableChatFeature && callViewModel.chatEnabled {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                isInCallMessageComposerPresented.toggle()
+                            }
+                        } label: {
+                            Image("keyboard")
+                                .renderingMode(.template)
+                                .resizable()
+                                .foregroundStyle(.white)
+                                .frame(width: 32, height: 32)
+                        }
+                        .buttonStyle(PressedButtonStyle(buttonSize: buttonSize))
+                        .frame(width: buttonSize, height: buttonSize)
+                        .background(Color.gray500)
+                        .cornerRadius(40)
+                        .accessibilityLabel(Text("call_action_show_messages"))
+                    }
                     
                     if !SharedMainViewModel.shared.disableVideoCall {
                         ZStack {
                             Button {
                                 if optionsChangeLayout == 3 {
                                     optionsChangeLayout = 2
-                                    callViewModel.toggleVideoMode(isAudioOnlyMode: false)
-                                } else {
-                                    callViewModel.displayMyVideo()
                                 }
+                                callViewModel.cycleVideoMode()
                             } label: {
                                 HStack {
-                                    Image(callViewModel.videoDisplayed ? "video-camera" : "video-camera-slash")
+                                    Image(
+                                        callViewModel.callerVideoEnabled
+                                            ? (callViewModel.videoDisplayed ? "video-camera" : "video-camera-slash")
+                                            : "eye-slash"
+                                    )
                                         .renderingMode(.template)
                                         .resizable()
                                         .foregroundStyle(.white)
@@ -439,47 +461,7 @@ struct BottomSheetContent: View {
 						}
 						
 						HStack(spacing: 0) {
-							if !AppServices.corePreferences.disableChatFeature && callViewModel.chatEnabled {
-								VStack {
-									Button {
-										callViewModel.createConversation()
-									} label: {
-										HStack {
-											if !callViewModel.operationInProgress {
-												Image("chat-teardrop-text")
-													.renderingMode(.template)
-													.resizable()
-													.foregroundStyle(.white)
-													.frame(width: 32, height: 32)
-											} else {
-												ProgressView()
-													.controlSize(.mini)
-													.progressViewStyle(CircularProgressViewStyle(tint: .white))
-													.frame(width: 32, height: 32, alignment: .center)
-													.onDisappear {
-														if SharedMainViewModel.shared.displayedConversation != nil {
-															SharedMainViewModel.shared.changeIndexView(indexViewInt: 2)
-															callViewModel.changeDisplayedChatRoom(conversationModel: SharedMainViewModel.shared.displayedConversation!)
-															SharedMainViewModel.shared.displayedConversation = nil
-															withAnimation {
-																telecomManager.callDisplayed = false
-															}
-														}
-													}
-											}
-										}
-									}
-									.buttonStyle(PressedButtonStyle(buttonSize: buttonSize))
-									.frame(width: buttonSize, height: buttonSize)
-									.background(Color.gray500)
-									.cornerRadius(40)
-									
-									Text("call_action_show_messages")
-										.foregroundStyle(.white)
-										.default_text_style(styleSize: 15)
-								}
-								.frame(width: basePortraitSize, height: buttonPortraitDimension)
-							}
+							inCallMessageControl(width: basePortraitSize, height: buttonPortraitDimension)
 							
 							ZStack {
 								VStack {
@@ -576,53 +558,8 @@ struct BottomSheetContent: View {
 								.frame(width: basePortraitSize, height: buttonPortraitDimension)
 							}
 							
-							VStack {
-								Button {
-								} label: {
-									HStack {
-										Image("video-camera")
-											.renderingMode(.template)
-											.resizable()
-											.foregroundStyle(.white)
-											.frame(width: 32, height: 32)
-									}
-								}
-								.buttonStyle(PressedButtonStyle(buttonSize: buttonSize))
-								.frame(width: buttonSize, height: buttonSize)
-								.background(Color.gray500)
-								.cornerRadius(40)
-								
-								Text("call_action_change_layout")
-									.foregroundStyle(.white)
-									.default_text_style(styleSize: 15)
-							}
-							.frame(width: basePortraitSize, height: buttonPortraitDimension)
-							.hidden()
+							callerVideoControl(width: basePortraitSize, height: buttonPortraitDimension)
 							
-							if AppServices.corePreferences.disableChatFeature || !callViewModel.chatEnabled {
-								VStack {
-									Button {
-									} label: {
-										HStack {
-											Image("video-camera")
-												.renderingMode(.template)
-												.resizable()
-												.foregroundStyle(.white)
-												.frame(width: 32, height: 32)
-										}
-									}
-									.buttonStyle(PressedButtonStyle(buttonSize: buttonSize))
-									.frame(width: buttonSize, height: buttonSize)
-									.background(Color.gray500)
-									.cornerRadius(40)
-									
-									Text("call_action_change_layout")
-										.foregroundStyle(.white)
-										.default_text_style(styleSize: 15)
-								}
-								.frame(width: basePortraitSize, height: buttonPortraitDimension)
-								.hidden()
-							}
 						}
 					} else {
 						HStack {
@@ -860,47 +797,7 @@ struct BottomSheetContent: View {
 								.frame(width: baseLandscapeSize, height: buttonLandscapeDimension)
 							}
 							
-							if !AppServices.corePreferences.disableChatFeature && callViewModel.chatEnabled {
-								VStack {
-									Button {
-										callViewModel.createConversation()
-									} label: {
-										HStack {
-											if !callViewModel.operationInProgress {
-												Image("chat-teardrop-text")
-													.renderingMode(.template)
-													.resizable()
-													.foregroundStyle(.white)
-													.frame(width: 32, height: 32)
-											} else {
-												ProgressView()
-													.controlSize(.mini)
-													.progressViewStyle(CircularProgressViewStyle(tint: .white))
-													.frame(width: 32, height: 32, alignment: .center)
-													.onDisappear {
-														if SharedMainViewModel.shared.displayedConversation != nil {
-															SharedMainViewModel.shared.changeIndexView(indexViewInt: 2)
-															callViewModel.changeDisplayedChatRoom(conversationModel: SharedMainViewModel.shared.displayedConversation!)
-															SharedMainViewModel.shared.displayedConversation = nil
-															withAnimation {
-																telecomManager.callDisplayed = false
-															}
-														}
-													}
-											}
-										}
-									}
-									.buttonStyle(PressedButtonStyle(buttonSize: buttonSize))
-									.frame(width: buttonSize, height: buttonSize)
-									.background(Color.gray500)
-									.cornerRadius(40)
-									
-									Text("call_action_show_messages")
-										.foregroundStyle(.white)
-										.default_text_style(styleSize: 15)
-								}
-								.frame(width: baseLandscapeSize, height: buttonLandscapeDimension)
-							}
+							inCallMessageControl(width: baseLandscapeSize, height: buttonLandscapeDimension)
 							
 							ZStack {
 								VStack {
@@ -998,6 +895,8 @@ struct BottomSheetContent: View {
 								}
 								.frame(width: baseLandscapeSize, height: buttonLandscapeDimension)
 							}
+
+							callerVideoControl(width: baseLandscapeSize, height: buttonLandscapeDimension)
 						}
 						.padding(.horizontal, 20)
 					}
@@ -1014,6 +913,85 @@ struct BottomSheetContent: View {
 		}
 		.frame(height: maxHeight)
 		.background(Color.gray600)
+	}
+
+	@ViewBuilder
+	private func inCallMessageControl(width: CGFloat, height: CGFloat) -> some View {
+		if !AppServices.corePreferences.disableChatFeature && callViewModel.chatEnabled {
+			VStack {
+				Button {
+					withAnimation(.easeInOut(duration: 0.2)) {
+						isInCallMessageComposerPresented.toggle()
+					}
+				} label: {
+					Image("keyboard")
+						.renderingMode(.template)
+						.resizable()
+						.foregroundStyle(.white)
+						.frame(width: 32, height: 32)
+				}
+				.buttonStyle(PressedButtonStyle(buttonSize: buttonSize))
+				.frame(width: buttonSize, height: buttonSize)
+				.background(Color.gray500)
+				.cornerRadius(40)
+				.accessibilityLabel(Text("call_action_show_messages"))
+
+				Text("call_action_show_messages")
+					.foregroundStyle(.white)
+					.default_text_style(styleSize: 15)
+			}
+			.frame(width: width, height: height)
+		} else {
+			Color.clear
+				.frame(width: width, height: height)
+		}
+	}
+
+	@ViewBuilder
+	private func callerVideoControl(width: CGFloat, height: CGFloat) -> some View {
+		if !SharedMainViewModel.shared.disableVideoCall {
+			ZStack {
+				VStack {
+					Button {
+						callViewModel.toggleCallerVideo()
+					} label: {
+						Image(callViewModel.callerVideoEnabled ? "eye" : "eye-slash")
+							.renderingMode(.template)
+							.resizable()
+							.foregroundStyle(.white)
+							.frame(width: 32, height: 32)
+					}
+					.buttonStyle(PressedButtonStyle(buttonSize: buttonSize))
+					.frame(width: buttonSize, height: buttonSize)
+					.background(callViewModel.callerVideoEnabled ? Color.gray500 : Color.redDanger500)
+					.cornerRadius(40)
+					.disabled(callViewModel.isPaused || telecomManager.isPausedByRemote || telecomManager.outgoingCallStarted)
+					.accessibilityLabel(
+						Text(
+							LocalizedStringKey(
+								callViewModel.callerVideoEnabled
+									? "call_action_disable_caller_video"
+									: "call_action_enable_caller_video"
+							)
+						)
+					)
+
+					Text("call_action_caller_video")
+						.foregroundStyle(.white)
+						.default_text_style(styleSize: 15)
+				}
+				.frame(width: width, height: height)
+
+				if callViewModel.isPaused || telecomManager.isPausedByRemote || telecomManager.outgoingCallStarted {
+					Color.gray600.opacity(0.8)
+						.allowsHitTesting(false)
+				}
+			}
+			.frame(width: width, height: height)
+		} else {
+			Color.clear
+				.frame(width: width, height: height)
+		}
 	}
 	
 	func getAudioRouteImage() {

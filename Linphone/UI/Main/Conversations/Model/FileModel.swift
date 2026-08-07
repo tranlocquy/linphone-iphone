@@ -32,6 +32,7 @@ final class FileModel: ObservableObject, Equatable {
 	let isEncrypted: Bool
 	let originalPath: String
 	let isFromEphemeralMessage: Bool
+	let relatedChatMessageId: String?
 	let isWaitingToBeDownloaded: Bool
 	let flexboxLayoutWrapBefore: Bool
 	private let onClicked: ((FileModel) -> Void)?
@@ -67,6 +68,7 @@ final class FileModel: ObservableObject, Equatable {
 		isEncrypted: Bool,
 		originalPath: String,
 		isFromEphemeralMessage: Bool,
+		relatedChatMessageId: String? = nil,
 		isWaitingToBeDownloaded: Bool = false,
 		flexboxLayoutWrapBefore: Bool = false,
 		onClicked: ((FileModel) -> Void)? = nil
@@ -78,6 +80,7 @@ final class FileModel: ObservableObject, Equatable {
 		self.isEncrypted = isEncrypted
 		self.originalPath = originalPath
 		self.isFromEphemeralMessage = isFromEphemeralMessage
+		self.relatedChatMessageId = relatedChatMessageId
 		self.isWaitingToBeDownloaded = isWaitingToBeDownloaded
 		self.flexboxLayoutWrapBefore = flexboxLayoutWrapBefore
 		self.onClicked = onClicked

@@ -21,22 +21,25 @@ import SwiftUI
 import linphonesw
 
 struct ConversationDocumentsListFragment: View {
-	
+
 	@StateObject private var conversationDocumentsListViewModel = ConversationDocumentsListViewModel()
-	
+	@EnvironmentObject var conversationViewModel: ConversationViewModel
+
 	@Binding var isShowDocumentsFilesFragment: Bool
-	
+	@State private var isSelectingDocuments = false
+	@State private var selectedDocumentPaths: Set<String> = []
+
 	var body: some View {
 		NavigationView {
 			GeometryReader { geometry in
 				ZStack {
 					VStack(spacing: 1) {
-						
+
 						Rectangle()
 							.foregroundStyle(Color.orangeMain500)
 							.edgesIgnoringSafeArea(.top)
 							.frame(height: 0)
-						
+
 						HStack {
 							Image("caret-left")
 								.renderingMode(.template)
@@ -51,24 +54,52 @@ struct ConversationDocumentsListFragment: View {
 										isShowDocumentsFilesFragment = false
 									}
 								}
-							
+
 							Text("conversation_document_list_title")
 								.multilineTextAlignment(.leading)
 								.default_text_style_orange_800(styleSize: 16)
-							
+
 							Spacer()
-							
+
+							Button {
+								withAnimation {
+									isSelectingDocuments.toggle()
+									selectedDocumentPaths.removeAll()
+								}
+							} label: {
+								Text(isSelectingDocuments ? String(localized: "dialog_cancel") : "Select")
+									.default_text_style_orange_600(styleSize: 16)
+							}
+							.disabled(conversationDocumentsListViewModel.documentsList.isEmpty)
 						}
 						.frame(maxWidth: .infinity)
 						.frame(height: 50)
 						.padding(.horizontal)
 						.padding(.bottom, 4)
 						.background(.white)
-						
+
 						VStack(spacing: 0) {
 							List {
 								ForEach(conversationDocumentsListViewModel.documentsList, id: \.path) { file in
-									DocumentRow(viewModel: conversationDocumentsListViewModel, file: file)
+									DocumentRow(
+										viewModel: conversationDocumentsListViewModel,
+										file: file,
+										isSelecting: isSelectingDocuments,
+										isSelected: selectedDocumentPaths.contains(file.path),
+										onToggleSelection: {
+											if selectedDocumentPaths.contains(file.path) {
+												selectedDocumentPaths.remove(file.path)
+											} else {
+												selectedDocumentPaths.insert(file.path)
+											}
+										},
+										onBeginSelection: {
+											withAnimation {
+												isSelectingDocuments = true
+												selectedDocumentPaths.insert(file.path)
+											}
+										}
+									)
 										.padding(.vertical, 4)
 										.padding(.horizontal, 8)
 										.listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
@@ -98,11 +129,45 @@ struct ConversationDocumentsListFragment: View {
 								}
 								.padding(.all)
 							)
+
+							if isSelectingDocuments {
+								HStack {
+									Text("\(selectedDocumentPaths.count) selected")
+										.default_text_style_600(styleSize: 14)
+										.foregroundStyle(Color.grayMain2c700)
+
+									Spacer()
+
+									Button(role: .destructive) {
+										let selectedDocuments = conversationDocumentsListViewModel.documentsList.filter {
+											selectedDocumentPaths.contains($0.path)
+										}
+										conversationDocumentsListViewModel.deleteDocuments(selectedDocuments) { messageIds in
+											conversationViewModel.removeMessagesFromCurrentView(messageIds: messageIds)
+											withAnimation {
+												selectedDocumentPaths.removeAll()
+												isSelectingDocuments = false
+											}
+										}
+									} label: {
+										Image(systemName: "trash")
+											.font(.system(size: 20, weight: .semibold))
+											.foregroundStyle(selectedDocumentPaths.isEmpty ? Color.grayMain2c300 : Color.redDanger500)
+											.frame(width: 44, height: 44)
+											.accessibilityLabel(Text("menu_delete_selected_item"))
+									}
+									.disabled(selectedDocumentPaths.isEmpty)
+								}
+								.frame(height: 52)
+								.padding(.horizontal, 16)
+								.background(.white)
+								.transition(.move(edge: .bottom).combined(with: .opacity))
+							}
 						}
 						.frame(maxWidth: .infinity)
 					}
 					.background(Color.gray100)
-					
+
 					if conversationDocumentsListViewModel.operationInProgress {
 						PopupLoadingView()
 							.background(.black.opacity(0.65))
@@ -122,10 +187,14 @@ struct ConversationDocumentsListFragment: View {
 }
 
 struct DocumentRow: View {
-	
+
 	@ObservedObject var viewModel: ConversationDocumentsListViewModel
 	@State private var selectedURLAttachment: URL?
 	@ObservedObject var file: FileModel
+	let isSelecting: Bool
+	let isSelected: Bool
+	let onToggleSelection: () -> Void
+	let onBeginSelection: () -> Void
 
 	var body: some View {
 		HStack {
@@ -138,10 +207,7 @@ struct DocumentRow: View {
 			}
 			.frame(width: 100, height: 100)
 			.background(Color.grayMain2c200)
-			.onTapGesture {
-				selectedURLAttachment = URL(fileURLWithPath: file.originalPath)
-			}
-			
+
 			VStack {
 				Text(file.fileName)
 					.foregroundStyle(Color.grayMain2c700)
@@ -149,7 +215,7 @@ struct DocumentRow: View {
 					.truncationMode(.middle)
 					.frame(maxWidth: .infinity, alignment: .leading)
 					.lineLimit(1)
-				
+
 				if file.fileSize > 0 {
 					Text(Int(file.fileSize).formatBytes())
 					 .default_text_style_300(styleSize: 14)
@@ -160,14 +226,47 @@ struct DocumentRow: View {
 			.padding(.horizontal, 10)
 			.frame(maxWidth: .infinity, alignment: .leading)
 		}
-		.quickLookPreview($selectedURLAttachment, in: viewModel.documentsList.compactMap { URL(fileURLWithPath: $0.originalPath) })
+		.quickLookPreview($selectedURLAttachment, in: viewModel.documentsList.compactMap { URL(fileURLWithPath: $0.path) })
 		.background(.white)
 		.clipShape(RoundedRectangle(cornerRadius: 10))
+		.overlay {
+			if isSelected {
+				RoundedRectangle(cornerRadius: 10)
+					.stroke(Color.orangeMain500, lineWidth: 3)
+			}
+		}
+		.overlay(alignment: .topTrailing) {
+			if isSelecting {
+				ZStack {
+					Circle()
+						.fill(isSelected ? Color.orangeMain500 : Color.grayMain2c400)
+					Circle()
+						.stroke(.white, lineWidth: 2)
+					if isSelected {
+						Image(systemName: "checkmark")
+							.font(.system(size: 12, weight: .bold))
+							.foregroundStyle(.white)
+					}
+				}
+				.frame(width: 24, height: 24)
+				.padding(8)
+			}
+		}
+		.contentShape(Rectangle())
 		.onTapGesture {
-			selectedURLAttachment = URL(fileURLWithPath: file.originalPath)
+			if isSelecting {
+				onToggleSelection()
+			} else {
+				selectedURLAttachment = URL(fileURLWithPath: file.path)
+			}
+		}
+		.onLongPressGesture {
+			if !isSelecting {
+				onBeginSelection()
+			}
 		}
 	}
-	
+
 	func getImageOfType(filename: String, type: String) -> String {
 		if type == "audio/mpeg" {
 			return "file-audio"

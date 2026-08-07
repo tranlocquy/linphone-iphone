@@ -33,7 +33,7 @@ class RecordingMediaPlayerViewModel: ObservableObject {
 	
 	init(recording: RecordingModel) {
 		self.recording = recording
-		if let url = URL(string: "file://" + recording.filePath) {
+		if !recording.isVideo, let url = URL(string: "file://" + recording.filePath) {
 			startVoiceRecordPlayer(voiceRecordPath: url)
 		}
 	}

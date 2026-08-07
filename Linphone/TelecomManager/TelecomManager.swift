@@ -32,6 +32,7 @@ class CallAppData: NSObject {
 	var batteryWarningShown = false
 	var videoRequested = false /*set when user has requested for video*/
 	var isConference = false
+	var defaultAudioRouteApplied = false
 	
 }
 
@@ -94,6 +95,39 @@ class TelecomManager: ObservableObject {
 			sCall.userData = nil
 		} else {
 			sCall.userData = UnsafeMutableRawPointer(Unmanaged.passRetained(appData!).toOpaque())
+		}
+	}
+
+	func applyDefaultCallAudioRoute(core: Core, call: Call) {
+		guard call.state == .Connected || call.state == .StreamsRunning else {
+			Log.info("[Audio Route] Waiting for active call audio before applying the default route")
+			return
+		}
+
+		let appData: CallAppData
+		if let existingAppData = TelecomManager.getAppData(sCall: call) {
+			appData = existingAppData
+		} else {
+			appData = CallAppData()
+			TelecomManager.setAppData(sCall: call, appData: appData)
+		}
+
+		guard !appData.defaultAudioRouteApplied else { return }
+		appData.defaultAudioRouteApplied = true
+
+		if AppServices.corePreferences.onlyAllowEarpieceDuringCall {
+			Log.info("[Audio Route] Earpiece-only mode is enabled, keeping the call on the earpiece")
+			AudioRouteUtils.routeAudioToEarpiece(core: core, call: call)
+			try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
+			return
+		}
+
+		Log.info("[Audio Route] Applying speaker as the default route for call \(call.callLog?.callId ?? "unknown")")
+		AudioRouteUtils.routeAudioToSpeaker(core: core, call: call)
+		do {
+			try AVAudioSession.sharedInstance().overrideOutputAudioPort(.speaker)
+		} catch {
+			Log.error("[Audio Route] Failed to default call audio to speaker: \(error)")
 		}
 	}
 	
@@ -200,7 +234,9 @@ class TelecomManager: ObservableObject {
 	private func makeRecordFilePath(address: String) -> String {
 		var filePath = "call_recording_sip_" + address.dropFirst(4) + "_on_"
 		
-		filePath = filePath.appending("\(Int(Date().timeIntervalSince1970)).mkv")
+		// WAV lets AVFoundation combine Linphone's reliable mixed call audio
+		// with the ReplayKit screen video when recording stops.
+		filePath = filePath.appending("\(Int(Date().timeIntervalSince1970)).wav")
 		
 		let writablePath = FileUtil.sharedContainerUrl().appendingPathComponent("Library/Recordings/\(filePath)")
 		return writablePath.path
@@ -594,6 +630,10 @@ class TelecomManager: ObservableObject {
 					}
 				}
 			case .StreamsRunning:
+				if !TelecomManager.callKitEnabled(core: core) || callkitAudioSessionActivated == true {
+					applyDefaultCallAudioRoute(core: core, call: call)
+				}
+
 				if TelecomManager.callKitEnabled(core: core) {
 					
 					DispatchQueue.main.async {

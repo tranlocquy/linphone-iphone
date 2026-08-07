@@ -47,6 +47,7 @@ class AccountSettingsViewModel: ObservableObject {
 	@Published var conferenceFactoryUri: String
 	@Published var audioVideoConferenceFactoryUri: String
 	@Published var ccmpServerUrl: String
+	@Published var e2eEncryptionEnabled: Bool
 	@Published var limeServerUrl: String
 	
 	private var natPolicy: NatPolicy?
@@ -90,7 +91,15 @@ class AccountSettingsViewModel: ObservableObject {
 		self.conferenceFactoryUri = accountModel.account.params?.conferenceFactoryAddress?.asStringUriOnly() ?? ""
 		self.audioVideoConferenceFactoryUri = accountModel.account.params?.audioVideoConferenceFactoryAddress?.asStringUriOnly() ?? ""
 		self.ccmpServerUrl = accountModel.account.params?.ccmpServerUrl ?? ""
+		self.e2eEncryptionEnabled = false
 		self.limeServerUrl = accountModel.account.params?.limeServerUrl ?? ""
+
+		CoreContext.shared.doOnCoreQueue { core in
+			let e2eEncryptionEnabled = core.limeX3DhEnabled
+			DispatchQueue.main.async {
+				self.e2eEncryptionEnabled = e2eEncryptionEnabled
+			}
+		}
 		
 		if !turnUsernameTmp.isEmpty {
 			CoreContext.shared.doOnCoreQueue { core in
@@ -244,6 +253,7 @@ class AccountSettingsViewModel: ObservableObject {
 				newParams.limeServerUrl = self.limeServerUrl
 				
 				self.accountModel.account.params = newParams
+				core.limeX3DhEnabled = self.e2eEncryptionEnabled
 				
 				SharedMainViewModel.shared.updateDisableMeetingFeature()
 				

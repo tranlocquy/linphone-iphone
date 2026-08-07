@@ -37,6 +37,14 @@ struct HistoryListFragment: View {
 			List {
 				ForEach(historyListViewModel.callLogs) { historyModel in
 					HistoryRow(historyModel: historyModel, showingSheet: $showingSheet)
+						.swipeActions(edge: .trailing, allowsFullSwipe: true) {
+							Button(role: .destructive) {
+								historyListViewModel.removeCallLog(historyModel: historyModel)
+							} label: {
+								Image(systemName: "trash")
+									.accessibilityLabel(Text("menu_delete_selected_item"))
+							}
+						}
 				}
 				
 				if !historyListViewModel.callLogsFilter.isEmpty {

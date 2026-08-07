@@ -33,7 +33,6 @@ struct ConversationsListBottomSheet: View {
 	@Binding var showingSheet: Bool
 	
 	@Binding var showLeaveConversationPopup: Bool
-	@Binding var showDeleteConversationPopup: Bool
 	@Binding var showDeleteConversationHistoryPopup: Bool
 	
 	var body: some View {
@@ -173,82 +172,9 @@ struct ConversationsListBottomSheet: View {
 					}
 					.frame(maxWidth: .infinity)
 				}
-                
-                Button {
-					conversationsListViewModel.targetConversation = selectedConversation
-					showDeleteConversationPopup = true
-                    
-                    if #available(iOS 16.0, *) {
-                        if idiom != .pad {
-                            showingSheet.toggle()
-                        } else {
-                            showingSheet.toggle()
-                            dismiss()
-                        }
-                    } else {
-                        showingSheet.toggle()
-                        dismiss()
-                    }
-                } label: {
-                    HStack {
-                        Image("trash-simple")
-                            .renderingMode(.template)
-                            .resizable()
-                            .foregroundStyle(Color.redDanger500)
-                            .frame(width: 25, height: 25, alignment: .leading)
-                            .padding(.all, 10)
-                        Text("conversation_action_delete")
-                            .foregroundStyle(Color.redDanger500)
-                            .default_text_style(styleSize: 16)
-                        Spacer()
-                    }
-                    .frame(maxHeight: .infinity)
-                }
-                .padding(.horizontal, 30)
-                .background(Color.gray100)
-                
-                if !selectedConversation.isReadOnly {
-                    VStack {
-                        Divider()
-                    }
-                    .frame(maxWidth: .infinity)
-                    
-                    Button {
-						conversationsListViewModel.targetConversation = selectedConversation
-						showLeaveConversationPopup = true
-                        
-                        if #available(iOS 16.0, *) {
-                            if idiom != .pad {
-                                showingSheet.toggle()
-                            } else {
-                                showingSheet.toggle()
-                                dismiss()
-                            }
-                        } else {
-                            showingSheet.toggle()
-                            dismiss()
-                        }
-                    } label: {
-                        HStack {
-                            Image("sign-out")
-                                .renderingMode(.template)
-                                .resizable()
-                                .foregroundStyle(Color.grayMain2c500)
-                                .frame(width: 25, height: 25, alignment: .leading)
-                                .padding(.all, 10)
-                            Text("conversation_action_leave_group")
-                                .default_text_style(styleSize: 16)
-                            Spacer()
-                        }
-                        .frame(maxHeight: .infinity)
-                    }
-                    .padding(.horizontal, 30)
-					.background(Color.gray100)
-				}
-			} else if let selectedConversation = conversationsListViewModel.selectedConversation, selectedConversation.isReadOnly {
 				Button {
 					conversationsListViewModel.targetConversation = selectedConversation
-					showDeleteConversationPopup = true
+					showLeaveConversationPopup = true
 					
 					if #available(iOS 16.0, *) {
 						if idiom != .pad {
@@ -263,14 +189,13 @@ struct ConversationsListBottomSheet: View {
 					}
 				} label: {
 					HStack {
-						Image("trash-simple")
+						Image("sign-out")
 							.renderingMode(.template)
 							.resizable()
-							.foregroundStyle(Color.redDanger500)
+							.foregroundStyle(Color.grayMain2c500)
 							.frame(width: 25, height: 25, alignment: .leading)
 							.padding(.all, 10)
-						Text("conversation_action_delete")
-							.foregroundStyle(Color.redDanger500)
+						Text("conversation_action_leave_group")
 							.default_text_style(styleSize: 16)
 						Spacer()
 					}

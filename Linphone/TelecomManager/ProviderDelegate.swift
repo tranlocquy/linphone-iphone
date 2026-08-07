@@ -396,6 +396,9 @@ extension ProviderDelegate: CXProviderDelegate {
 			Log.info("CallKit: audio session activated.")
 			core.activateAudioSession(activated: true)
 			TelecomManager.shared.callkitAudioSessionActivated = true
+			if let call = core.currentCall ?? core.calls.first {
+				TelecomManager.shared.applyDefaultCallAudioRoute(core: core, call: call)
+			}
 		}
 	}
 	

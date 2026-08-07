@@ -130,8 +130,7 @@ struct RecordingsListBottomSheet: View {
 				.frame(maxWidth: .infinity)
 				
 				Button {
-                    recordingsListViewModel.recordings.removeAll { $0.filePath == selectedRecording.filePath }
-					selectedRecording.delete()
+					recordingsListViewModel.deleteRecording(selectedRecording)
 					
 					if #available(iOS 16.0, *) {
 						if idiom != .pad {

@@ -22,6 +22,7 @@ import AVFoundation
 final class SoundPlayer {
 	static let shared = SoundPlayer()
 
+	private let messageSoundVolume: Float = 0.35
 	private var player: AVAudioPlayer?
 
 	func playIncomingMessage() {
@@ -32,19 +33,32 @@ final class SoundPlayer {
 			print("Sound not found")
 			return
 		}
-		
-		do {
-			try configureAudio(.notification)
-		} catch {
-			print("Audio session error: \(error)")
-		}
+
+		play(url: url)
+	}
+
+	func playOutgoingMessage() {
+		playIncomingMessage()
+	}
+
+	private func play(url: URL) {
+		configureNotificationAudioSession()
 
 		do {
 			player = try AVAudioPlayer(contentsOf: url)
+			player?.volume = messageSoundVolume
 			player?.prepareToPlay()
 			player?.play()
 		} catch {
 			print("Audio error:", error)
+		}
+	}
+
+	private func configureNotificationAudioSession() {
+		do {
+			try configureAudio(.notification)
+		} catch {
+			print("Audio session error: \(error)")
 		}
 	}
 }

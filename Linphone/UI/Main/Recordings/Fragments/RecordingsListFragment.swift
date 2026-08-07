@@ -106,71 +106,13 @@ struct RecordingsListFragment: View {
 			.padding(.bottom, 4)
 			.background(.white)
 			
-			ScrollView {
-				VStack(spacing: 0) {
-					VStack(spacing: 20) {
-						ForEach(Array(recordingsListViewModel.recordings.enumerated()), id: \.offset) { index, recording in
-							if index == 0 || recording.month != recordingsListViewModel.recordings[index-1].month {
-								createMonthLine(model: recording)
-									.frame(maxWidth: .infinity, alignment: .leading)
-							}
-							
-							NavigationLink(destination: LazyView {
-								RecordingMediaPlayerFragment(recording: recording)
-							}) {
-								HStack {
-									VStack {
-										HStack {
-											Image("phone")
-												.renderingMode(.template)
-												.resizable()
-												.frame(width: 25, height: 25)
-												.foregroundStyle(Color.grayMain2c600)
-											
-											Text(recording.displayName)
-												.default_text_style_700(styleSize: 14)
-												.frame(maxWidth: .infinity, alignment: .leading)
-										}
-										
-										Spacer()
-										
-										Text(recording.dateTime)
-											.default_text_style(styleSize: 14)
-											.frame(maxWidth: .infinity, alignment: .leading)
-									}
-									
-									VStack {
-										Image("play-fill")
-											.renderingMode(.template)
-											.resizable()
-											.foregroundStyle(Color.orangeMain500)
-											.frame(width: 30, height: 30)
-											.padding(.leading, -6)
-										
-										Spacer()
-										
-										Text(recording.formattedDuration)
-											.default_text_style(styleSize: 14)
-											.frame(alignment: .center)
-									}
-									.padding(.trailing, 6)
-								}
-								.frame(height: 60)
-								.padding(20)
-								.background(.white)
-								.clipShape(RoundedRectangle(cornerRadius: 10))
-								.shadow(color: .gray.opacity(0.4), radius: 4)
-								.onLongPressGesture(minimumDuration: 0.3) {
-									touchFeedback()
-									recordingsListViewModel.selectedRecording = recording
-									showingSheet = true
-								}
-							}
-						}
-					}
-					.padding(.all, 20)
+			Group {
+				if #available(iOS 16.0, *) {
+					recordingsList
+						.scrollContentBackground(.hidden)
+				} else {
+					recordingsList
 				}
-				.frame(maxWidth: .infinity)
 			}
 			.overlay(
 				VStack {
@@ -190,6 +132,85 @@ struct RecordingsListFragment: View {
 			)
 			.background(Color.gray100)
 		}
+		.background(Color.gray100)
+	}
+
+	private var recordingsList: some View {
+		List {
+			ForEach(Array(recordingsListViewModel.recordings.enumerated()), id: \.element.filePath) { index, recording in
+				if index == 0 || recording.month != recordingsListViewModel.recordings[index-1].month {
+					createMonthLine(model: recording)
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 0, trailing: 20))
+						.listRowSeparator(.hidden)
+						.listRowBackground(Color.gray100)
+				}
+
+				NavigationLink(destination: LazyView {
+					RecordingMediaPlayerFragment(recording: recording)
+				}) {
+					HStack {
+						VStack {
+							HStack {
+								Image(recording.isVideo ? "video-camera" : "phone")
+									.renderingMode(.template)
+									.resizable()
+									.frame(width: 25, height: 25)
+									.foregroundStyle(Color.grayMain2c600)
+
+								Text(recording.displayName)
+									.default_text_style_700(styleSize: 14)
+									.frame(maxWidth: .infinity, alignment: .leading)
+							}
+
+							Spacer()
+
+							Text(recording.dateTime)
+								.default_text_style(styleSize: 14)
+								.frame(maxWidth: .infinity, alignment: .leading)
+						}
+
+						VStack {
+							Image("play-fill")
+								.renderingMode(.template)
+								.resizable()
+								.foregroundStyle(Color.orangeMain500)
+								.frame(width: 30, height: 30)
+								.padding(.leading, -6)
+
+							Spacer()
+
+							Text(recording.formattedDuration)
+								.default_text_style(styleSize: 14)
+								.frame(alignment: .center)
+						}
+						.padding(.trailing, 6)
+					}
+					.frame(height: 60)
+					.padding(20)
+					.background(.white)
+					.clipShape(RoundedRectangle(cornerRadius: 10))
+					.shadow(color: .gray.opacity(0.4), radius: 4)
+					.onLongPressGesture(minimumDuration: 0.3) {
+						touchFeedback()
+						recordingsListViewModel.selectedRecording = recording
+						showingSheet = true
+					}
+				}
+				.swipeActions(edge: .trailing, allowsFullSwipe: true) {
+					Button(role: .destructive) {
+						recordingsListViewModel.deleteRecording(recording)
+					} label: {
+						Image(systemName: "trash")
+							.accessibilityLabel(Text("menu_delete_selected_item"))
+					}
+				}
+				.listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
+				.listRowSeparator(.hidden)
+				.listRowBackground(Color.gray100)
+			}
+		}
+		.listStyle(.plain)
 		.background(Color.gray100)
 	}
 	

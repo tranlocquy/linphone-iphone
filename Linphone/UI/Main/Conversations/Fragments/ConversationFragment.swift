@@ -94,20 +94,24 @@ struct ConversationFragment: View {
 	
 	@State var searchText: String = ""
 	@State var messageText: String = ""
-	
+	@State private var isTypingBubbleVisible = false
+	@State private var typingBubbleAccessibilityText = ""
+	@State private var typingSessionStartMessageID = ""
+	@State private var typingBubbleHideWorkItem: DispatchWorkItem?
+
 	@State private var chosen: String?
  	@State private var showPicker = false
 	@State private var isSheetVisible = false
 	@State private var isSearchVisible = false
-	
+
 	@State private var isImdnOrReactionsSheetVisible = false
-	
+
 	@State var mentionIsOpen: Bool = false
 	@State var mentionQuery: String = ""
-	
+
 	private let rowHeight: CGFloat = 60
 	private let maxVisibleRows: CGFloat = 3.5
-	
+
 	private var filteredParticipants: [ContactAvatarModel] {
 		conversationViewModel.participantConversationModel.filter {
 			mentionQuery.isEmpty
@@ -115,7 +119,18 @@ struct ConversationFragment: View {
 			|| String($0.address.dropFirst(4).split(separator: "@").first ?? "").localizedCaseInsensitiveContains(mentionQuery)
 		}
 	}
-	
+
+	private var newestMessageID: String {
+		conversationViewModel.conversationMessagesSection.first?.rows.first?.message.id ?? ""
+	}
+
+	private var newestMessageIsIncoming: Bool {
+		guard let newestMessage = conversationViewModel.conversationMessagesSection.first?.rows.first?.message else {
+			return false
+		}
+		return !newestMessage.isOutgoing
+	}
+
 	var body: some View {
 		NavigationView {
 			GeometryReader { geometry in
@@ -747,18 +762,30 @@ struct ConversationFragment: View {
 						}
 					}
 					
-					if !conversationViewModel.composingLabel.isEmpty {
-						HStack {
-							Text(conversationViewModel.composingLabel)
-								.lineLimit(1)
-								.default_text_style_300(styleSize: 15)
-								.frame(maxWidth: .infinity, alignment: .leading)
-								.padding(.horizontal, 10)
+					Group {
+						if isTypingBubbleVisible {
+							HStack {
+								TypingBubbleView(accessibilityText: typingBubbleAccessibilityText)
+
+								Spacer()
+							}
+							.padding(.horizontal, 10)
+							.padding(.vertical, 4)
+							.transition(.opacity.combined(with: .move(edge: .bottom)))
 						}
-						.onDisappear {
-							conversationViewModel.composingLabel = ""
-						}
-						.transition(.move(edge: .bottom))
+					}
+					.onAppear {
+						handleComposingLabelChange(conversationViewModel.composingLabel)
+					}
+					.onChange(of: conversationViewModel.composingLabel) { composingLabel in
+						handleComposingLabelChange(composingLabel)
+					}
+					.onChange(of: newestMessageID) { messageID in
+						handleNewestMessageChange(messageID)
+					}
+					.onDisappear {
+						typingBubbleHideWorkItem?.cancel()
+						typingBubbleHideWorkItem = nil
 					}
 					
                     if !(SharedMainViewModel.shared.displayedConversation?.isReadOnly ?? cachedConversation!.isReadOnly) && !isSearchVisible {
@@ -1118,13 +1145,12 @@ struct ConversationFragment: View {
 										areFilePickersOpen.toggle()
 									}
 								} label: {
-									Image(areFilePickersOpen ? "x" : "paperclip")
-										.renderingMode(.template)
-										.resizable()
+									Image(systemName: areFilePickersOpen ? "xmark" : "plus")
+										.font(.system(size: 18, weight: .medium))
 										.foregroundStyle(conversationViewModel.maxMediaCount <= conversationViewModel.mediasToSend.count || mediasIsLoading ? Color.grayMain2c300 : Color.grayMain2c500)
-										.frame(width: 28, height: 28, alignment: .leading)
-										.padding(.all, 6)
-										.padding(.top, 4)
+										.frame(width: 34, height: 34)
+										.background(Color.grayMain2c200)
+										.clipShape(Circle())
 										.disabled(conversationViewModel.maxMediaCount <= conversationViewModel.mediasToSend.count || mediasIsLoading)
 										.animation(.none, value: areFilePickersOpen)
 								}
@@ -1171,13 +1197,10 @@ struct ConversationFragment: View {
 											Button {
 												voiceRecordingInProgress = true
 											} label: {
-												Image("microphone")
-													.renderingMode(.template)
-													.resizable()
+												Image(systemName: "mic.fill")
+													.font(.system(size: 18, weight: .medium))
 													.foregroundStyle(Color.grayMain2c500)
-													.frame(width: 28, height: 28, alignment: .leading)
-													.padding(.all, 6)
-													.padding(.top, 4)
+													.frame(width: 32, height: 32)
 											}
 										} else {
 											Button {
@@ -1194,14 +1217,10 @@ struct ConversationFragment: View {
 													conversationViewModel.sendMessage(messageText: messageTextTmp)
 												}
 											} label: {
-												Image("paper-plane-tilt")
-													.renderingMode(.template)
-													.resizable()
+												Image(systemName: "arrow.up.circle.fill")
+													.font(.system(size: 30, weight: .semibold))
 													.foregroundStyle(Color.orangeMain500)
-													.frame(width: 28, height: 28, alignment: .leading)
-													.padding(.all, 6)
-													.padding(.top, 4)
-													.rotationEffect(.degrees(45))
+													.frame(width: 34, height: 34)
 											}
 											.padding(.trailing, 4)
 										}
@@ -1216,28 +1235,25 @@ struct ConversationFragment: View {
 												conversationViewModel.sendMessage(messageText: messageTextTmp)
 											}
 										} label: {
-											Image("pencil-simple")
-												.renderingMode(.template)
-												.resizable()
+											Image(systemName: "checkmark.circle.fill")
+												.font(.system(size: 30, weight: .semibold))
 												.foregroundStyle(messageText.isEmpty ? Color.gray300 : Color.orangeMain500)
-												.frame(width: 28, height: 28, alignment: .leading)
-												.padding(.all, 6)
-												.padding(.top, 4)
+												.frame(width: 34, height: 34)
 										}
 										.padding(.trailing, 4)
 										.disabled(messageText.isEmpty)
 									}
 								}
-								.padding(.leading, 15)
-								.padding(.trailing, 5)
-								.padding(.vertical, 6)
-								.frame(maxWidth: .infinity, minHeight: 55)
+								.padding(.leading, 12)
+								.padding(.trailing, 3)
+								.padding(.vertical, 3)
+								.frame(maxWidth: .infinity, minHeight: 44)
 								.background(.white)
-								.cornerRadius(30)
+								.cornerRadius(22)
 								.overlay(
-									RoundedRectangle(cornerRadius: 30)
+									RoundedRectangle(cornerRadius: 22)
 										.inset(by: 0.5)
-										.stroke(Color.gray200, lineWidth: 1.5)
+										.stroke(Color.grayMain2c300, lineWidth: 1)
 								)
 								.padding(.horizontal, 4)
 							} else {
@@ -1246,11 +1262,11 @@ struct ConversationFragment: View {
 									.frame(maxHeight: 60)
 							}
 						}
-						.frame(maxWidth: .infinity, minHeight: 60)
-						.padding(.top, 12)
+						.frame(maxWidth: .infinity, minHeight: 54)
+						.padding(.top, 8)
 						.padding(.bottom, geometry.safeAreaInsets.bottom > 0 ? (isMessageTextFocused ? 12 : 0) : 12)
 						.padding(.horizontal, 10)
-						.background(Color.gray100)
+						.background(Color.white)
 					}
 				}
 			}
@@ -1278,7 +1294,12 @@ struct ConversationFragment: View {
 												.default_text_style(styleSize: iconSize > 50 ? 50 : iconSize)
 										}
 										.padding(.horizontal, 8)
-										.background(conversationViewModel.selectedMessage?.message.ownReaction == "👍" ? Color.gray200 : .white)
+										.background(
+											conversationViewModel.hasOwnReaction(
+												"👍",
+												in: conversationViewModel.selectedMessage?.message.ownReaction ?? ""
+											) ? Color.gray200 : .white
+										)
 										.cornerRadius(10)
 										
 										Button {
@@ -1288,7 +1309,12 @@ struct ConversationFragment: View {
 												.default_text_style(styleSize: iconSize > 50 ? 50 : iconSize)
 										}
 										.padding(.horizontal, 8)
-										.background(conversationViewModel.selectedMessage?.message.ownReaction == "❤️" ? Color.gray200 : .white)
+										.background(
+											conversationViewModel.hasOwnReaction(
+												"❤️",
+												in: conversationViewModel.selectedMessage?.message.ownReaction ?? ""
+											) ? Color.gray200 : .white
+										)
 										.cornerRadius(10)
 										
 										Button {
@@ -1298,7 +1324,12 @@ struct ConversationFragment: View {
 												.default_text_style(styleSize: iconSize > 50 ? 50 : iconSize)
 										}
 										.padding(.horizontal, 8)
-										.background(conversationViewModel.selectedMessage?.message.ownReaction == "😂" ? Color.gray200 : .white)
+										.background(
+											conversationViewModel.hasOwnReaction(
+												"😂",
+												in: conversationViewModel.selectedMessage?.message.ownReaction ?? ""
+											) ? Color.gray200 : .white
+										)
 										.cornerRadius(10)
 										
 										Button {
@@ -1308,7 +1339,12 @@ struct ConversationFragment: View {
 												.default_text_style(styleSize: iconSize > 50 ? 50 : iconSize)
 										}
 										.padding(.horizontal, 8)
-										.background(conversationViewModel.selectedMessage?.message.ownReaction == "😮" ? Color.gray200 : .white)
+										.background(
+											conversationViewModel.hasOwnReaction(
+												"😮",
+												in: conversationViewModel.selectedMessage?.message.ownReaction ?? ""
+											) ? Color.gray200 : .white
+										)
 										.cornerRadius(10)
 										
 										Button {
@@ -1318,7 +1354,12 @@ struct ConversationFragment: View {
 												.default_text_style(styleSize: iconSize > 50 ? 50 : iconSize)
 										}
 										.padding(.horizontal, 8)
-										.background(conversationViewModel.selectedMessage?.message.ownReaction == "😢" ? Color.gray200 : .white)
+										.background(
+											conversationViewModel.hasOwnReaction(
+												"😢",
+												in: conversationViewModel.selectedMessage?.message.ownReaction ?? ""
+											) ? Color.gray200 : .white
+										)
 										.cornerRadius(10)
 										
 										Button {
@@ -1634,6 +1675,7 @@ struct ConversationFragment: View {
 				ConversationMediaListFragment(
 					isShowMediaFilesFragment: $isShowMediaFilesFragment
 				)
+				.environmentObject(conversationViewModel)
 				.zIndex(5)
 				.transition(.move(edge: .trailing))
 			}
@@ -1642,6 +1684,7 @@ struct ConversationFragment: View {
 				ConversationDocumentsListFragment(
 					isShowDocumentsFilesFragment: $isShowDocumentsFilesFragment
 				)
+				.environmentObject(conversationViewModel)
 				.zIndex(5)
 				.transition(.move(edge: .trailing))
 			}
@@ -1661,9 +1704,64 @@ struct ConversationFragment: View {
 						}
 					}
 			}
+			}
 		}
+
+	private func handleComposingLabelChange(_ composingLabel: String) {
+		if !composingLabel.isEmpty {
+			let startsNewTypingSession = !isTypingBubbleVisible || typingBubbleHideWorkItem != nil
+			typingBubbleHideWorkItem?.cancel()
+			typingBubbleHideWorkItem = nil
+
+			if startsNewTypingSession {
+				typingSessionStartMessageID = newestMessageID
+			}
+
+			typingBubbleAccessibilityText = composingLabel
+			withAnimation(.easeInOut(duration: 0.2)) {
+				isTypingBubbleVisible = true
+			}
+			return
+		}
+
+		guard isTypingBubbleVisible else {
+			return
+		}
+
+		let incomingMessageArrivedDuringTyping = newestMessageIsIncoming
+			&& !newestMessageID.isEmpty
+			&& newestMessageID != typingSessionStartMessageID
+		scheduleTypingBubbleHide(after: incomingMessageArrivedDuringTyping ? 0.9 : 3.0)
 	}
-	
+
+	private func handleNewestMessageChange(_ messageID: String) {
+		guard isTypingBubbleVisible,
+			  !messageID.isEmpty,
+			  newestMessageIsIncoming,
+			  conversationViewModel.composingLabel.isEmpty else {
+			return
+		}
+
+		scheduleTypingBubbleHide(after: 0.9)
+	}
+
+	private func scheduleTypingBubbleHide(after delay: TimeInterval) {
+		typingBubbleHideWorkItem?.cancel()
+
+		let workItem = DispatchWorkItem {
+			guard conversationViewModel.composingLabel.isEmpty else {
+				return
+			}
+
+			withAnimation(.easeOut(duration: 0.2)) {
+				isTypingBubbleVisible = false
+			}
+			typingBubbleHideWorkItem = nil
+		}
+		typingBubbleHideWorkItem = workItem
+		DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
+	}
+
 	func updateMentionState(from text: String) {
 		guard let atIndex = text.lastIndex(of: "@") else {
 			closeMention()
@@ -1725,7 +1823,7 @@ struct ImdnOrReactionsSheet: View {
 							Button(
 								action: {
 									if participant.isMe {
-										conversationViewModel.removeReaction()
+										conversationViewModel.removeReaction(emoji: participant.detail)
 									}
 								},
 								label: {
@@ -2043,6 +2141,58 @@ struct VoiceRecorderPlayer: View {
 	private func stopProgress() {
 		timer?.invalidate()
 		timer = nil
+	}
+}
+
+private struct TypingBubbleView: View {
+	let accessibilityText: String
+
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@State private var activeDot = 0
+
+	var body: some View {
+		ZStack(alignment: .bottomLeading) {
+			HStack(spacing: 5) {
+				ForEach(0..<3, id: \.self) { index in
+					Circle()
+						.fill(Color.grayMain2c500)
+						.frame(width: 8, height: 8)
+						.scaleEffect(reduceMotion || activeDot == index ? 1 : 0.72)
+						.opacity(reduceMotion || activeDot == index ? 1 : 0.45)
+				}
+			}
+			.frame(minWidth: 36, minHeight: 20)
+			.padding(.horizontal, 14)
+			.padding(.vertical, 10)
+			.background(Color.grayMain2c100)
+			.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+			.padding(.leading, 7)
+			.padding(.bottom, 8)
+
+			Circle()
+				.fill(Color.grayMain2c100)
+				.frame(width: 9, height: 9)
+				.offset(x: 5, y: -2)
+
+			Circle()
+				.fill(Color.grayMain2c100)
+				.frame(width: 5, height: 5)
+				.offset(x: 0, y: 2)
+		}
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel(Text(accessibilityText))
+		.task(id: reduceMotion) {
+			guard !reduceMotion else {
+				return
+			}
+
+			while !Task.isCancelled {
+				try? await Task.sleep(nanoseconds: 280_000_000)
+				withAnimation(.easeInOut(duration: 0.18)) {
+					activeDot = (activeDot + 1) % 3
+				}
+			}
+		}
 	}
 }
 
