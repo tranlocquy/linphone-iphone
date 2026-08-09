@@ -24,6 +24,171 @@ import Combine
 import SwiftUI
 import UserNotifications
 
+enum VideoEmojiEffect: String, CaseIterable, Identifiable {
+	case hearts = "❤️"
+	case sparkles = "✨"
+	case question = "❓"
+	case drops = "💦"
+	case music = "🎵"
+	case confetti = "🎉"
+	case rain = "🌧️"
+	case fireworks = "🎆"
+	case halo = "😇"
+	case crown = "👑"
+	case butterflies = "🦋"
+	case bubbles = "🫧"
+	case petals = "🌸"
+	case stars = "⭐"
+	case lightbulb = "💡"
+	case sleep = "💤"
+	case rainbow = "🌈"
+	case snow = "❄️"
+	case lightning = "⚡"
+	case exclamation = "❗"
+
+	var id: String { rawValue }
+}
+
+enum VideoEmojiEffectPolicy {
+	static func wireBody(for effect: VideoEmojiEffect) -> String {
+		effect.rawValue
+	}
+
+	static func normalizedSIPIdentity(_ rawValue: String?) -> String? {
+		guard var value = rawValue?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
+			return nil
+		}
+
+		if let openBracket = value.firstIndex(of: "<"),
+		   let closeBracket = value[openBracket...].firstIndex(of: ">") {
+			value = String(value[value.index(after: openBracket)..<closeBracket])
+		}
+
+		let lowercasedValue = value.lowercased()
+		if lowercasedValue.hasPrefix("sip:") {
+			value.removeFirst(4)
+		} else if lowercasedValue.hasPrefix("sips:") {
+			value.removeFirst(5)
+		}
+
+		value = String(value.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)[0])
+		value = String(value.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0])
+		let components = value.split(separator: "@", omittingEmptySubsequences: false)
+		guard components.count == 2, !components[0].isEmpty, !components[1].isEmpty else {
+			return nil
+		}
+
+		return "\(components[0].lowercased())@\(components[1].lowercased())"
+	}
+
+	static func isEligible(
+		remoteAddress: String?,
+		isOneToOne: Bool,
+		isStreaming: Bool,
+		hasActiveVideo: Bool,
+		isPaused: Bool
+	) -> Bool {
+		SharedMainViewModel.videoEmojiEffectsEnabled
+			&& isOneToOne
+			&& isStreaming
+			&& hasActiveVideo
+			&& !isPaused
+			&& normalizedSIPIdentity(remoteAddress) != nil
+	}
+}
+
+struct VideoEmojiEffectRateLimiter {
+	enum Submission: Equatable {
+		case sendNow(VideoEmojiEffect)
+		case queued
+		case dropped
+	}
+
+	private let maximumSends: Int
+	private let window: TimeInterval
+	private let maximumPending: Int
+	private var sentAt: [TimeInterval] = []
+	private var pending: [VideoEmojiEffect] = []
+
+	init(maximumSends: Int = 4, window: TimeInterval = 1, maximumPending: Int = 8) {
+		self.maximumSends = maximumSends
+		self.window = window
+		self.maximumPending = maximumPending
+	}
+
+	var pendingCount: Int { pending.count }
+
+	mutating func submit(_ effect: VideoEmojiEffect, at time: TimeInterval) -> Submission {
+		removeExpiredSends(at: time)
+		if sentAt.count < maximumSends {
+			sentAt.append(time)
+			return .sendNow(effect)
+		}
+
+		guard pending.count < maximumPending else {
+			return .dropped
+		}
+		pending.append(effect)
+		return .queued
+	}
+
+	mutating func dequeueAvailable(at time: TimeInterval) -> [VideoEmojiEffect] {
+		removeExpiredSends(at: time)
+		let availableSlots = max(0, maximumSends - sentAt.count)
+		guard availableSlots > 0, !pending.isEmpty else { return [] }
+
+		let count = min(availableSlots, pending.count)
+		let effects = Array(pending.prefix(count))
+		pending.removeFirst(count)
+		sentAt.append(contentsOf: repeatElement(time, count: count))
+		return effects
+	}
+
+	mutating func nextDelay(at time: TimeInterval) -> TimeInterval? {
+		removeExpiredSends(at: time)
+		guard !pending.isEmpty else { return nil }
+		guard sentAt.count >= maximumSends, let oldestSend = sentAt.min() else { return 0 }
+		return max(0, oldestSend + window - time)
+	}
+
+	mutating func reset() {
+		sentAt.removeAll()
+		pending.removeAll()
+	}
+
+	private mutating func removeExpiredSends(at time: TimeInterval) {
+		sentAt.removeAll { time - $0 >= window }
+	}
+}
+
+enum VideoEmojiEffectDeliveryOutcome: Equatable {
+	case pending
+	case delivered
+	case failed
+
+	static func from(_ state: ChatMessage.State) -> VideoEmojiEffectDeliveryOutcome {
+		switch state {
+		case .Displayed, .Delivered, .DeliveredToUser, .FileTransferDone:
+			return .delivered
+		case .NotDelivered, .FileTransferError:
+			return .failed
+		default:
+			return .pending
+		}
+	}
+}
+
+struct VideoEmojiEffectFeedback: Equatable {
+	enum State: Equatable {
+		case sent
+		case failed
+		case dropped
+	}
+
+	let effect: VideoEmojiEffect
+	let state: State
+}
+
 // swiftlint:disable line_length
 // swiftlint:disable type_body_length
 // swiftlint:disable cyclomatic_complexity
@@ -62,6 +227,8 @@ class CallViewModel: ObservableObject {
 	@Published var isConference: Bool = false
 	@Published var videoDisplayed: Bool = false
 	@Published var callerVideoEnabled: Bool = false
+	@Published var isCallStreaming: Bool = false
+	@Published var videoEmojiEffectFeedback: VideoEmojiEffectFeedback?
 	@Published var chatEnabled: Bool = false
 	@Published var participantList: [ParticipantModel] = []
 	@Published var activeSpeakerParticipant: ParticipantModel?
@@ -98,10 +265,44 @@ class CallViewModel: ObservableObject {
 
 	private var mCoreDelegate: CoreDelegate?
 	private var chatRoomDelegate: ChatRoomDelegate?
+	private var videoEmojiEffectMessageDelegates: [UUID: VideoEmojiEffectMessageDelegateHolder] = [:]
+	private var videoEmojiEffectRateLimiter = VideoEmojiEffectRateLimiter()
+	private var videoEmojiEffectDrainWorkItem: DispatchWorkItem?
+	private var videoEmojiEffectFeedbackToken = UUID()
+
+	private final class VideoEmojiEffectMessageDelegateHolder {
+		let message: ChatMessage
+		let delegate: ChatMessageDelegateStub
+
+		init(message: ChatMessage, delegate: ChatMessageDelegateStub) {
+			self.message = message
+			self.delegate = delegate
+			message.addDelegate(delegate: delegate)
+		}
+
+		deinit {
+			message.removeDelegate(delegate: delegate)
+		}
+	}
+
+	private enum InCallMessagingError: Error {
+		case missingRemoteAddress
+		case missingConferenceChatRoom
+	}
 
 	private static let earpieceNotificationIdentifier = "linphone-earpiece-enforcement"
 	private var isEnforcingEarpiece: Bool = false
 	private var routeChangeObserver: Any?
+
+	var videoEmojiEffectsAvailable: Bool {
+		VideoEmojiEffectPolicy.isEligible(
+			remoteAddress: remoteAddressString,
+			isOneToOne: isOneOneCall,
+			isStreaming: isCallStreaming,
+			hasActiveVideo: videoDisplayed || callerVideoEnabled,
+			isPaused: isPaused || telecomManager.isPausedByRemote
+		)
+	}
 
 	init() {
 		hasAudioRouteRestriction = AppServices.corePreferences.onlyAllowEarpieceDuringCall
@@ -202,7 +403,7 @@ class CallViewModel: ObservableObject {
 
 	private func postEarpieceEnforcementNotification() {
 		let content = UNMutableNotificationContent()
-		content.title = "Linphone"
+		content.title = Bundle.main.displayName
 		content.body = String(localized: "notification_earpiece_enforcement_message")
 		content.sound = .default
 
@@ -233,6 +434,7 @@ class CallViewModel: ObservableObject {
 		audioMutedByEarpieceEnforcement = false
 
 		DispatchQueue.main.async {
+			self.resetVideoEmojiEffectState()
 			self.displayName = ""
 			self.avatarModel = nil
 			self.callerVideoEnabled = false
@@ -389,6 +591,7 @@ class CallViewModel: ObservableObject {
 					
 					self.videoDisplayed = videoDisplayedTmp
 					self.callerVideoEnabled = callerVideoEnabledTmp
+					self.isCallStreaming = self.currentCall?.state == .StreamsRunning
 					self.isOneOneCall = isOneOneCallTmp
 					self.isEndToEndEncrypted = isEndToEndEncryptedTmp
 					self.isMediaEncrypted = isMediaEncryptedTmp
@@ -431,7 +634,14 @@ class CallViewModel: ObservableObject {
                         }
 					}
 				}, onStateChanged: { (_: Call, state: Call.State, _: String) in
+					DispatchQueue.main.async {
+						self.isCallStreaming = state == .StreamsRunning
+						if state != .StreamsRunning {
+							self.resetVideoEmojiEffectState()
+						}
+					}
 					if state == .End || state == .Error || state == .Released {
+						self.videoEmojiEffectMessageDelegates.removeAll()
 						self.stopScreenRecordingIfNeeded(showToast: false)
 					}
 				}, onStatsUpdated: { (_: Call, stats: CallStats) in
@@ -1570,26 +1780,180 @@ class CallViewModel: ObservableObject {
 		}
 	}
 
+	func sendVideoEmojiEffect(_ effect: VideoEmojiEffect) {
+		guard videoEmojiEffectsAvailable,
+		      let callID = currentCall?.callLog?.callId,
+		      !callID.isEmpty,
+		      let peer = VideoEmojiEffectPolicy.normalizedSIPIdentity(remoteAddressString) else {
+			return
+		}
+
+		let now = ProcessInfo.processInfo.systemUptime
+		switch videoEmojiEffectRateLimiter.submit(effect, at: now) {
+		case .sendNow(let effectToSend):
+			submitVideoEmojiEffect(effectToSend, callID: callID, normalizedPeer: peer)
+		case .queued:
+			scheduleVideoEmojiEffectDrain(callID: callID, normalizedPeer: peer)
+		case .dropped:
+			showVideoEmojiEffectFeedback(VideoEmojiEffectFeedback(effect: effect, state: .dropped))
+		}
+	}
+
+	private func scheduleVideoEmojiEffectDrain(callID: String, normalizedPeer: String) {
+		videoEmojiEffectDrainWorkItem?.cancel()
+		guard let delay = videoEmojiEffectRateLimiter.nextDelay(at: ProcessInfo.processInfo.systemUptime) else {
+			return
+		}
+
+		let workItem = DispatchWorkItem { [weak self] in
+			guard let self else { return }
+			guard self.videoEmojiEffectsAvailable,
+			      self.currentCall?.callLog?.callId == callID,
+			      VideoEmojiEffectPolicy.normalizedSIPIdentity(self.remoteAddressString) == normalizedPeer else {
+				self.resetVideoEmojiEffectState()
+				return
+			}
+
+			let effects = self.videoEmojiEffectRateLimiter.dequeueAvailable(
+				at: ProcessInfo.processInfo.systemUptime
+			)
+			effects.forEach {
+				self.submitVideoEmojiEffect($0, callID: callID, normalizedPeer: normalizedPeer)
+			}
+			self.scheduleVideoEmojiEffectDrain(callID: callID, normalizedPeer: normalizedPeer)
+		}
+		videoEmojiEffectDrainWorkItem = workItem
+		DispatchQueue.main.asyncAfter(deadline: .now() + max(0.01, delay + 0.005), execute: workItem)
+	}
+
+	private func submitVideoEmojiEffect(
+		_ effect: VideoEmojiEffect,
+		callID: String,
+		normalizedPeer: String
+	) {
+		let body = VideoEmojiEffectPolicy.wireBody(for: effect)
+		coreContext.doOnCoreQueue { [weak self] core in
+			guard let self else { return }
+			guard let call = self.currentCall,
+			      call.callLog?.callId == callID,
+			      call.state == .StreamsRunning,
+			      let remoteAddress = call.remoteAddress,
+			      VideoEmojiEffectPolicy.normalizedSIPIdentity(remoteAddress.asStringUriOnly()) == normalizedPeer,
+			      let currentParams = call.currentParams,
+			      currentParams.videoEnabled,
+			      currentParams.videoDirection != .Inactive else {
+				return
+			}
+
+			do {
+				let room = try self.oneToOneBasicChatRoom(
+					core: core,
+					call: call,
+					remoteAddress: remoteAddress
+				)
+				let message = try room.createMessageFromUtf8(message: body)
+				let delegateID = UUID()
+				let delegate = ChatMessageDelegateStub(onMsgStateChanged: { [weak self] _, state in
+					guard let self else { return }
+					switch VideoEmojiEffectDeliveryOutcome.from(state) {
+					case .failed:
+						self.videoEmojiEffectMessageDelegates.removeValue(forKey: delegateID)
+						DispatchQueue.main.async {
+							self.showVideoEmojiEffectFeedback(
+								VideoEmojiEffectFeedback(effect: effect, state: .failed)
+							)
+						}
+					case .delivered:
+						self.videoEmojiEffectMessageDelegates.removeValue(forKey: delegateID)
+					case .pending:
+						break
+					}
+				})
+				self.videoEmojiEffectMessageDelegates[delegateID] = VideoEmojiEffectMessageDelegateHolder(
+					message: message,
+					delegate: delegate
+				)
+				message.send()
+				Log.info("\(CallViewModel.TAG) Submitted video emoji effect to \(normalizedPeer)")
+				DispatchQueue.main.async {
+					self.showVideoEmojiEffectFeedback(
+						VideoEmojiEffectFeedback(effect: effect, state: .sent)
+					)
+				}
+			} catch {
+				Log.error("\(CallViewModel.TAG) Failed to send video emoji effect: \(error.localizedDescription)")
+				DispatchQueue.main.async {
+					self.showVideoEmojiEffectFeedback(
+						VideoEmojiEffectFeedback(effect: effect, state: .failed)
+					)
+				}
+			}
+		}
+	}
+
+	private func oneToOneBasicChatRoom(
+		core: Core,
+		call: Call,
+		remoteAddress: Address
+	) throws -> ChatRoom {
+		let localAddress = call.callLog?.localAddress
+		let account = localAddress.flatMap { LinphoneUtils.getAccountForAddress(address: $0) }
+			?? core.defaultAccount
+		let params = try core.createConferenceParams(conference: nil)
+		params.chatEnabled = true
+		params.groupEnabled = false
+		params.account = account
+		params.securityLevel = .None
+		params.chatParams?.backend = .Basic
+
+		let participants = [remoteAddress]
+		if let existingRoom = core.searchChatRoom(
+			params: params,
+			localAddr: localAddress ?? account?.params?.identityAddress,
+			remoteAddr: nil,
+			participants: participants
+		) {
+			return existingRoom
+		}
+
+		return try core.createChatRoom(params: params, participants: participants)
+	}
+
+	private func showVideoEmojiEffectFeedback(_ feedback: VideoEmojiEffectFeedback) {
+		videoEmojiEffectFeedback = feedback
+		let token = UUID()
+		videoEmojiEffectFeedbackToken = token
+		DispatchQueue.main.asyncAfter(deadline: .now() + 1.25) {
+			guard self.videoEmojiEffectFeedbackToken == token else { return }
+			self.videoEmojiEffectFeedback = nil
+		}
+	}
+
+	private func resetVideoEmojiEffectState() {
+		videoEmojiEffectDrainWorkItem?.cancel()
+		videoEmojiEffectDrainWorkItem = nil
+		videoEmojiEffectRateLimiter.reset()
+		videoEmojiEffectFeedbackToken = UUID()
+		videoEmojiEffectFeedback = nil
+	}
+
 	func sendMessageDuringCall(messageText: String) {
 		let text = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !text.isEmpty, let call = currentCall else {
 			return
 		}
 
-		CoreContext.shared.doOnCoreQueue { _ in
-			guard let chatRoom = self.lookupCurrentCallConversation(call: call) else {
-				Log.error("\(CallViewModel.TAG) Can't send in-call message because no chat room is associated with the call")
-				DispatchQueue.main.async {
-					ToastViewModel.shared.show("Failed_to_create_conversation_error")
-				}
-				return
-			}
-
+		CoreContext.shared.doOnCoreQueue { [weak self] core in
+			guard let self,
+			      self.currentCall?.callLog?.callId == call.callLog?.callId else { return }
 			do {
-				let message = try chatRoom.createEmptyMessage()
-				message.addUtf8TextContent(text: text)
+				let chatRoom = try self.inCallMessagingRoom(core: core, call: call)
+				let message = try chatRoom.createMessageFromUtf8(message: text)
 				message.send()
 				chatRoom.stopComposing()
+				Log.info(
+					"\(CallViewModel.TAG) Submitted in-call SIP text to \(chatRoom.peerAddress?.asStringUriOnly() ?? "active peer")"
+				)
 
 				DispatchQueue.main.async {
 					SoundPlayer.shared.playOutgoingMessage()
@@ -1608,17 +1972,34 @@ class CallViewModel: ObservableObject {
 			return
 		}
 
-		CoreContext.shared.doOnCoreQueue { _ in
-			guard let chatRoom = self.lookupCurrentCallConversation(call: call) else {
-				return
-			}
-
-			if isComposing {
-				chatRoom.composeTextMessage()
-			} else {
-				chatRoom.stopComposing()
+		CoreContext.shared.doOnCoreQueue { [weak self] core in
+			guard let self,
+			      self.currentCall?.callLog?.callId == call.callLog?.callId else { return }
+			do {
+				let chatRoom = try self.inCallMessagingRoom(core: core, call: call)
+				if isComposing {
+					chatRoom.composeTextMessage()
+				} else {
+					chatRoom.stopComposing()
+				}
+			} catch {
+				Log.warn("\(CallViewModel.TAG) Can't update in-call composing state: \(error.localizedDescription)")
 			}
 		}
+	}
+
+	private func inCallMessagingRoom(core: Core, call: Call) throws -> ChatRoom {
+		if call.conference != nil {
+			guard let chatRoom = call.conference?.chatRoom else {
+				throw InCallMessagingError.missingConferenceChatRoom
+			}
+			return chatRoom
+		}
+
+		guard let remoteAddress = call.remoteAddress else {
+			throw InCallMessagingError.missingRemoteAddress
+		}
+		return try oneToOneBasicChatRoom(core: core, call: call, remoteAddress: remoteAddress)
 	}
 	
 	func lookupCurrentCallConversation(call: Call) -> ChatRoom? {

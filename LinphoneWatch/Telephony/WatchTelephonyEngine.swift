@@ -45,7 +45,7 @@ enum WatchTelephonyError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .sdkNotAvailable:
-            return "The Linphone SIP engine is not available."
+            return "The AvatarAI SIP engine is not available."
         case .notConfigured:
             return "Add a SIP account before placing a call."
         case .invalidAddress:

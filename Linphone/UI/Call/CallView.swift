@@ -61,6 +61,7 @@ struct CallView: View {
 	@State private var previewVideoOffset = CGSize.zero
 	@State private var previewVideoOffsetPreviousDrag = CGSize.zero
 	@State private var isInCallMessageComposerPresented = false
+	@State private var isVideoEmojiEffectsPalettePresented = false
 	@State private var inCallMessageText = ""
 	@State private var inCallMessageFieldHeight: CGFloat = 36
 	@FocusState private var isInCallMessageTextFocused: Bool
@@ -290,6 +291,7 @@ struct CallView: View {
 			resetPreviewVideoPosition()
 
 			if isPresented {
+				isVideoEmojiEffectsPalettePresented = false
 				DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
 					isInCallMessageTextFocused = true
 				}
@@ -305,6 +307,14 @@ struct CallView: View {
 			resetPreviewVideoPosition()
 		}
 		.onChange(of: fullscreenVideo) { _ in
+			resetPreviewVideoPosition()
+		}
+		.onChange(of: callViewModel.videoEmojiEffectsAvailable) { isAvailable in
+			if !isAvailable {
+				isVideoEmojiEffectsPalettePresented = false
+			}
+		}
+		.onChange(of: isVideoEmojiEffectsPalettePresented) { _ in
 			resetPreviewVideoPosition()
 		}
 		.id("\(telecomManager.callInProgress)-\(telecomManager.callDisplayed)-\(callViewModel.callsCounter)-\(isShowConversationFragment)")
@@ -449,6 +459,9 @@ struct CallView: View {
 	@ViewBuilder
 	func innerView(geometry: GeometryProxy, isLandscape: Bool, minHeight: CGFloat, maxHeight: CGFloat, topBarCallCounter: CGFloat, minBottomSheetHeight: CGFloat, maxBottomSheetHeight: CGFloat) -> some View {
 		let activeKeyboardOverlap = keyboardOverlap(geometry: geometry)
+		let videoEffectsBottomInset = isVideoEmojiEffectsPalettePresented
+			? videoEmojiEffectsReservedHeight(isLandscape: isLandscape, safeAreaBottom: geometry.safeAreaInsets.bottom)
+			: 0
 
 		ZStack(alignment: .bottom) {
 			VStack(spacing: 0) {
@@ -623,25 +636,29 @@ struct CallView: View {
 						.bottom,
 						isInCallMessageComposerPresented
 							? activeKeyboardOverlap + inCallMessageComposerHeight
-							: 0
+							: videoEffectsBottomInset
 					)
 					.animation(.easeOut(duration: 0.25), value: keyboard.currentHeight)
+					.animation(.easeOut(duration: 0.25), value: videoEffectsBottomInset)
 					.safeAreaInset(edge: .bottom) {
 						if (!fullscreenVideo || (fullscreenVideo && telecomManager.isPausedByRemote))
-							&& !isInCallMessageComposerPresented {
+							&& !isInCallMessageComposerPresented
+							&& !isVideoEmojiEffectsPalettePresented {
 							Color.clear.frame(height: currentOffset)
 						}
 					}
 				
 				if (!fullscreenVideo || (fullscreenVideo && telecomManager.isPausedByRemote))
-					&& !isInCallMessageComposerPresented {
+					&& !isInCallMessageComposerPresented
+					&& !isVideoEmojiEffectsPalettePresented {
 					Color.gray600
 						.frame(height: 1)
 				}
 			}
 			
 			if (!fullscreenVideo || (fullscreenVideo && telecomManager.isPausedByRemote))
-				&& !isInCallMessageComposerPresented {
+				&& !isInCallMessageComposerPresented
+				&& !isVideoEmojiEffectsPalettePresented {
 				if telecomManager.callStarted {
 					BottomSheetView(
 						content: BottomSheetContent(
@@ -660,6 +677,7 @@ struct CallView: View {
 							isShowCallsListFragment: $isShowCallsListFragment,
 							isShowParticipantsListFragment: $isShowParticipantsListFragment,
 							isInCallMessageComposerPresented: $isInCallMessageComposerPresented,
+							isVideoEmojiEffectsPalettePresented: $isVideoEmojiEffectsPalettePresented,
 							imageAudioRoute: $imageAudioRoute
 						),
 						minHeight: minHeight,
@@ -675,11 +693,25 @@ struct CallView: View {
 						currentOffset = minHeight
 						pointingUp = -(((currentOffset - minHeight) / (maxHeight - minHeight)) - 0.5) * 2
 					}
-				}
 			}
+		}
 
-			if isInCallMessageComposerPresented {
-				inCallMessageComposer(
+		if isVideoEmojiEffectsPalettePresented && callViewModel.videoEmojiEffectsAvailable {
+			videoEmojiEffectsPalette(availableWidth: geometry.size.width, isLandscape: isLandscape)
+				.frame(maxWidth: .infinity)
+				.frame(
+					height: videoEmojiEffectsReservedHeight(
+						isLandscape: isLandscape,
+						safeAreaBottom: geometry.safeAreaInsets.bottom
+					),
+					alignment: .center
+				)
+				.transition(.move(edge: .bottom).combined(with: .opacity))
+				.zIndex(20)
+		}
+
+		if isInCallMessageComposerPresented {
+			inCallMessageComposer(
 					availableWidth: geometry.size.width,
 					keyboardOverlap: activeKeyboardOverlap
 				)
@@ -687,7 +719,86 @@ struct CallView: View {
 		}
 		.background(!fullscreenVideo || (fullscreenVideo && telecomManager.isPausedByRemote) ? Color.gray600 : Color.gray900)
 	}
-	
+
+	private func videoEmojiEffectsPalette(availableWidth: CGFloat, isLandscape: Bool) -> some View {
+		let columnCount = isLandscape ? 10 : 5
+		let columns = Array(
+			repeating: GridItem(.flexible(minimum: 38, maximum: 52), spacing: 8),
+			count: columnCount
+		)
+
+		return VStack(spacing: 10) {
+			HStack(spacing: 8) {
+				Text("Video effects")
+					.font(.system(size: 15, weight: .semibold))
+					.foregroundStyle(.white)
+
+				Spacer()
+
+				if let feedback = callViewModel.videoEmojiEffectFeedback {
+					Text(videoEmojiEffectFeedbackText(feedback))
+						.font(.system(size: 13, weight: .medium))
+						.foregroundStyle(feedback.state == .failed || feedback.state == .dropped ? Color.redDanger500 : Color.greenSuccess500)
+						.transition(.opacity)
+				}
+
+				Button {
+					withAnimation(.easeInOut(duration: 0.2)) {
+						isVideoEmojiEffectsPalettePresented = false
+					}
+				} label: {
+					Image(systemName: "xmark.circle.fill")
+						.font(.system(size: 22))
+						.foregroundStyle(Color.grayMain2c300)
+				}
+				.accessibilityLabel(Text("Close video effects"))
+			}
+
+			LazyVGrid(columns: columns, spacing: 8) {
+				ForEach(VideoEmojiEffect.allCases) { effect in
+					Button {
+						touchFeedback()
+						callViewModel.sendVideoEmojiEffect(effect)
+					} label: {
+						Text(effect.rawValue)
+							.font(.system(size: 28))
+							.frame(maxWidth: .infinity)
+							.frame(height: 42)
+							.background(Color.gray500)
+							.clipShape(RoundedRectangle(cornerRadius: 12))
+					}
+					.accessibilityLabel(Text("Send \(effect.rawValue) video effect"))
+				}
+			}
+		}
+		.padding(12)
+		.frame(maxWidth: min(availableWidth - 24, isLandscape ? 620 : 360))
+		.background(Color.gray600.opacity(0.97))
+		.clipShape(RoundedRectangle(cornerRadius: 18))
+		.overlay(
+			RoundedRectangle(cornerRadius: 18)
+				.stroke(Color.white.opacity(0.15), lineWidth: 1)
+		)
+		.shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+		.padding(.horizontal, 12)
+	}
+
+	private func videoEmojiEffectsReservedHeight(isLandscape: Bool, safeAreaBottom: CGFloat) -> CGFloat {
+		let paletteHeight: CGFloat = isLandscape ? 150 : 248
+		return paletteHeight + max(12, safeAreaBottom + 8)
+	}
+
+	private func videoEmojiEffectFeedbackText(_ feedback: VideoEmojiEffectFeedback) -> String {
+		switch feedback.state {
+		case .sent:
+			return "\(feedback.effect.rawValue) Sent"
+		case .failed:
+			return "\(feedback.effect.rawValue) Failed"
+		case .dropped:
+			return "Slow down"
+		}
+	}
+
 	// swiftlint:disable:next cyclomatic_complexity
 	func simpleCallView(geometry: GeometryProxy, minBottomSheetHeight: Double, isLandscape: Bool, topBarCallCounter: CGFloat) -> some View {
 		ZStack {

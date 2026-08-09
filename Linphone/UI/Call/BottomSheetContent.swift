@@ -47,6 +47,7 @@ struct BottomSheetContent: View {
 	@Binding var isShowCallsListFragment: Bool
 	@Binding var isShowParticipantsListFragment: Bool
 	@Binding var isInCallMessageComposerPresented: Bool
+	@Binding var isVideoEmojiEffectsPalettePresented: Bool
 	
 	@Binding var imageAudioRoute: String
     
@@ -220,6 +221,7 @@ struct BottomSheetContent: View {
 					if geo.size.width < geo.size.height {
 						HStack(spacing: 0) {
 							if callViewModel.isOneOneCall {
+								if SharedMainViewModel.inCallTransferControlVisible {
 								VStack {
 									Button {
 										withAnimation {
@@ -252,7 +254,9 @@ struct BottomSheetContent: View {
 										.default_text_style(styleSize: 15)
 								}
 								.frame(width: basePortraitSize, height: buttonPortraitDimension)
+								}
 								
+								if SharedMainViewModel.inCallNewCallControlVisible {
 								VStack {
 									Button {
 										withAnimation {
@@ -284,6 +288,7 @@ struct BottomSheetContent: View {
 										.default_text_style(styleSize: 15)
 								}
 								.frame(width: basePortraitSize, height: buttonPortraitDimension)
+								}
 							} else {
 								ZStack {
 									VStack {
@@ -341,6 +346,7 @@ struct BottomSheetContent: View {
 								}
 								.frame(width: basePortraitSize, height: buttonPortraitDimension)
 							}
+							if SharedMainViewModel.inCallCallsListControlVisible {
 							VStack {
 								ZStack {
 									Button {
@@ -395,8 +401,9 @@ struct BottomSheetContent: View {
 									.default_text_style(styleSize: 15)
 							}
 							.frame(width: basePortraitSize, height: buttonPortraitDimension)
+							}
 							
-							if callViewModel.isOneOneCall {
+							if callViewModel.isOneOneCall && SharedMainViewModel.inCallDialerControlVisible {
 								VStack {
 									Button {
 										showingDialer.toggle()
@@ -425,7 +432,7 @@ struct BottomSheetContent: View {
 										.default_text_style(styleSize: 15)
 								}
 								.frame(width: basePortraitSize, height: buttonPortraitDimension)
-							} else {
+							} else if !callViewModel.isOneOneCall {
 								ZStack {
 									VStack {
 										Button {
@@ -462,7 +469,9 @@ struct BottomSheetContent: View {
 						
 						HStack(spacing: 0) {
 							inCallMessageControl(width: basePortraitSize, height: buttonPortraitDimension)
+							videoEmojiEffectsControl(width: basePortraitSize, height: buttonPortraitDimension)
 							
+							if SharedMainViewModel.inCallPauseControlVisible {
 							ZStack {
 								VStack {
 									Button {
@@ -494,6 +503,7 @@ struct BottomSheetContent: View {
 								}
 							}
 							.frame(width: basePortraitSize, height: buttonPortraitDimension)
+							}
 							
 							if callViewModel.isOneOneCall {
 								ZStack {
@@ -564,6 +574,7 @@ struct BottomSheetContent: View {
 					} else {
 						HStack {
 							if callViewModel.isOneOneCall {
+								if SharedMainViewModel.inCallTransferControlVisible {
 								VStack {
 									Button {
 										withAnimation {
@@ -596,7 +607,9 @@ struct BottomSheetContent: View {
 										.default_text_style(styleSize: 15)
 								}
 								.frame(width: baseLandscapeSize, height: buttonLandscapeDimension)
+								}
 								
+								if SharedMainViewModel.inCallNewCallControlVisible {
 								VStack {
 									Button {
 										withAnimation {
@@ -628,6 +641,7 @@ struct BottomSheetContent: View {
 										.default_text_style(styleSize: 15)
 								}
 								.frame(width: baseLandscapeSize, height: buttonLandscapeDimension)
+								}
 							} else {
 								ZStack {
 									VStack {
@@ -688,6 +702,7 @@ struct BottomSheetContent: View {
 								.frame(width: baseLandscapeSize, height: buttonLandscapeDimension)
 							}
 							
+							if SharedMainViewModel.inCallCallsListControlVisible {
 							VStack {
 								ZStack {
 									Button {
@@ -742,8 +757,9 @@ struct BottomSheetContent: View {
 									.default_text_style(styleSize: 15)
 							}
 							.frame(width: baseLandscapeSize, height: buttonLandscapeDimension)
+							}
 							
-							if callViewModel.isOneOneCall {
+							if callViewModel.isOneOneCall && SharedMainViewModel.inCallDialerControlVisible {
 								VStack {
 									Button {
 										showingDialer.toggle()
@@ -772,7 +788,7 @@ struct BottomSheetContent: View {
 										.default_text_style(styleSize: 15)
 								}
 								.frame(width: baseLandscapeSize, height: buttonLandscapeDimension)
-							} else {
+							} else if !callViewModel.isOneOneCall {
 								VStack {
 									Button {
 										changeLayoutSheet = true
@@ -798,7 +814,9 @@ struct BottomSheetContent: View {
 							}
 							
 							inCallMessageControl(width: baseLandscapeSize, height: buttonLandscapeDimension)
+							videoEmojiEffectsControl(width: baseLandscapeSize, height: buttonLandscapeDimension)
 							
+							if SharedMainViewModel.inCallPauseControlVisible {
 							ZStack {
 								VStack {
 									Button {
@@ -830,6 +848,7 @@ struct BottomSheetContent: View {
 								}
 							}
 							.frame(width: baseLandscapeSize, height: buttonLandscapeDimension)
+							}
 							
 							if callViewModel.isOneOneCall {
 								ZStack {
@@ -937,6 +956,36 @@ struct BottomSheetContent: View {
 				.accessibilityLabel(Text("call_action_show_messages"))
 
 				Text("call_action_show_messages")
+					.foregroundStyle(.white)
+					.default_text_style(styleSize: 15)
+			}
+			.frame(width: width, height: height)
+		} else {
+			Color.clear
+				.frame(width: width, height: height)
+		}
+	}
+
+	@ViewBuilder
+	private func videoEmojiEffectsControl(width: CGFloat, height: CGFloat) -> some View {
+		if callViewModel.videoEmojiEffectsAvailable {
+			VStack {
+				Button {
+					withAnimation(.easeInOut(duration: 0.2)) {
+						isVideoEmojiEffectsPalettePresented.toggle()
+					}
+				} label: {
+					Text("✨")
+						.font(.system(size: 30))
+						.frame(width: 32, height: 32)
+				}
+				.buttonStyle(PressedButtonStyle(buttonSize: buttonSize))
+				.frame(width: buttonSize, height: buttonSize)
+				.background(isVideoEmojiEffectsPalettePresented ? Color.orangeMain500 : Color.gray500)
+				.cornerRadius(40)
+				.accessibilityLabel(Text("Video emoji effects"))
+
+				Text("Effects")
 					.foregroundStyle(.white)
 					.default_text_style(styleSize: 15)
 			}

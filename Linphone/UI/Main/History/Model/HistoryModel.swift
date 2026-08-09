@@ -37,6 +37,7 @@ class HistoryModel: ObservableObject, Identifiable {
 	@Published var address: String
 	@Published var addressName: String
 	@Published var isOutgoing: Bool
+	@Published var videoEnabled: Bool
 	@Published var status: Call.Status
 	@Published var startDate: time_t
 	@Published var duration: Int
@@ -55,6 +56,7 @@ class HistoryModel: ObservableObject, Identifiable {
 		self.addressName = ""
 		
 		self.isOutgoing = false
+		self.videoEnabled = false
 		
 		self.status = .Success
 		
@@ -82,6 +84,7 @@ class HistoryModel: ObservableObject, Identifiable {
 			let addressTmp = addressLinphoneTmp.asStringUriOnly()
 			
 			let isOutgoingTmp = callLog.dir == .Outgoing
+			let videoEnabledTmp = callLog.videoEnabled
 			
 			let statusTmp = callLog.status
 			
@@ -101,6 +104,7 @@ class HistoryModel: ObservableObject, Identifiable {
 				self.addressName = addressNameTmp
 				
 				self.isOutgoing = isOutgoingTmp
+				self.videoEnabled = videoEnabledTmp
 				
 				self.status = statusTmp
 				

@@ -18,12 +18,34 @@
  */
 
 import AVFoundation
+import Combine
 
-final class SoundPlayer {
+final class SoundPlayer: ObservableObject {
 	static let shared = SoundPlayer()
 
-	private let messageSoundVolume: Float = 0.35
+	private static let messageSoundVolumeKey = "messageSoundVolume"
+	private static let defaultMessageSoundVolume = 0.35
+
+	@Published private(set) var messageSoundVolume: Double
 	private var player: AVAudioPlayer?
+
+	private init() {
+		if UserDefaults.standard.object(forKey: Self.messageSoundVolumeKey) != nil {
+			messageSoundVolume = min(
+				max(UserDefaults.standard.double(forKey: Self.messageSoundVolumeKey), 0),
+				1
+			)
+		} else {
+			messageSoundVolume = Self.defaultMessageSoundVolume
+		}
+	}
+
+	func setMessageSoundVolume(_ volume: Double) {
+		let clampedVolume = min(max(volume, 0), 1)
+		messageSoundVolume = clampedVolume
+		player?.volume = Float(clampedVolume)
+		UserDefaults.standard.set(clampedVolume, forKey: Self.messageSoundVolumeKey)
+	}
 
 	func playIncomingMessage() {
 		guard let url = Bundle.main.url(
@@ -42,11 +64,12 @@ final class SoundPlayer {
 	}
 
 	private func play(url: URL) {
+		guard messageSoundVolume > 0 else { return }
 		configureNotificationAudioSession()
 
 		do {
 			player = try AVAudioPlayer(contentsOf: url)
-			player?.volume = messageSoundVolume
+			player?.volume = Float(messageSoundVolume)
 			player?.prepareToPlay()
 			player?.play()
 		} catch {

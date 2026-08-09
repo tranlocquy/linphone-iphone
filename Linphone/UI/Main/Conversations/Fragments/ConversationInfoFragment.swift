@@ -420,10 +420,10 @@ struct ConversationInfoFragment: View {
 																	.frame(maxWidth: .infinity, alignment: .leading)
 																	.lineLimit(1)
 															}
-															
+
 															let participantConversationModelIsAdmin = conversationViewModel.participantConversationModelAdmin.first(
 																where: {$0.address == participantConversationModel.address})
-															
+
 															if participantConversationModelIsAdmin != nil {
 																Text("conversation_info_participant_is_admin_label")
 																	.foregroundStyle(Color.grayMain2c400)
@@ -432,7 +432,7 @@ struct ConversationInfoFragment: View {
 																	.lineLimit(1)
 															}
 														}
-														
+
 														if conversationViewModel.myParticipantConversationModel != nil && conversationViewModel.myParticipantConversationModel!.address != participantConversationModel.address {
 															Menu {
 																let addressConv = participantConversationModel.address
@@ -747,32 +747,30 @@ struct ConversationInfoFragment: View {
 												Divider()
 											}
 											
-											Button(
-												action: {
-													withAnimation {
-														isShowEphemeralFragment = true
+											if SharedMainViewModel.ephemeralMessagesMenuVisible {
+												Button(
+													action: {
+														withAnimation {
+															isShowEphemeralFragment = true
+														}
+													},
+													label: {
+														HStack {
+															Image("clock-countdown")
+																.renderingMode(.template)
+																.resizable()
+																.foregroundStyle(Color.grayMain2c600)
+																.frame(width: 25, height: 25)
+															Text("conversation_action_configure_ephemeral_messages")
+																.default_text_style(styleSize: 16)
+																.frame(maxWidth: .infinity, alignment: .leading)
+																.lineLimit(1)
+														}
 													}
-												},
-												label: {
-													HStack {
-														Image("clock-countdown")
-															.renderingMode(.template)
-															.resizable()
-															.foregroundStyle(Color.grayMain2c600)
-															.frame(width: 25, height: 25)
-														
-														Text("conversation_action_configure_ephemeral_messages")
-															.default_text_style(styleSize: 16)
-															.frame(maxWidth: .infinity, alignment: .leading)
-															.lineLimit(1)
-														
-													}
-												}
-											)
-											.frame(height: 60)
-											
-											Divider()
-											
+												)
+												.frame(height: 60)
+												Divider()
+											}
 											if SharedMainViewModel.shared.displayedConversation!.isGroup {
 												Button(
 													action: {

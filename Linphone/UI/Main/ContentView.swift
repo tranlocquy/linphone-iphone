@@ -461,7 +461,7 @@ struct ContentView: View {
 											Spacer()
                                         }
 										
-										if !sharedMainViewModel.disableMeetingFeature {
+										if SharedMainViewModel.meetingsMenuVisible && !sharedMainViewModel.disableMeetingFeature {
 											Button(action: {
 												resetFilter()
 												
@@ -1105,7 +1105,7 @@ struct ContentView: View {
                                         }
                                     }
 									
-									if !sharedMainViewModel.disableMeetingFeature {
+									if SharedMainViewModel.meetingsMenuVisible && !sharedMainViewModel.disableMeetingFeature {
 										Spacer()
 										Button(action: {
 											resetFilter()

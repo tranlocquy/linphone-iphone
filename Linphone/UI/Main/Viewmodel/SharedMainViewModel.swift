@@ -23,6 +23,15 @@ import SwiftUI
 class SharedMainViewModel: ObservableObject {
 	
 	static let shared = SharedMainViewModel()
+	static let meetingsMenuVisible = false
+	static let ephemeralMessagesMenuVisible = false
+	static let groupConversationCreationVisible = false
+	static let videoEmojiEffectsEnabled = true
+	static let inCallTransferControlVisible = false
+	static let inCallDialerControlVisible = false
+	static let inCallPauseControlVisible = false
+	static let inCallNewCallControlVisible = false
+	static let inCallCallsListControlVisible = false
 	
 	static let appGroupName: String = {
 		Bundle.main.object(forInfoDictionaryKey: "APP_GROUP_NAME") as? String
@@ -81,6 +90,10 @@ class SharedMainViewModel: ObservableObject {
 			preferences.set(indexView, forKey: indexViewKey)
 		} else {
 			indexView = preferences.integer(forKey: indexViewKey)
+			if indexView == 3 && !Self.meetingsMenuVisible {
+				indexView = 0
+				preferences.set(indexView, forKey: indexViewKey)
+			}
 		}
 		
 		if preferences.object(forKey: welcomeViewKey) == nil {

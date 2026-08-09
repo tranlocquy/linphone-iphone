@@ -197,13 +197,13 @@ class ConversationModel: ObservableObject, Identifiable {
 		}
 	}
 	
-	func call() {
+	func call(isVideo: Bool = false) {
 		coreContext.doOnCoreQueue { core in
 			if self.chatRoom.hasCapability(mask: ChatRoom.Capabilities.OneToOne.rawValue) && !self.chatRoom.hasCapability(mask: ChatRoom.Capabilities.Conference.rawValue) {
-				TelecomManager.shared.doCallOrJoinConf(address: self.chatRoom.peerAddress!)
+				TelecomManager.shared.doCallOrJoinConf(address: self.chatRoom.peerAddress!, isVideo: isVideo)
 			} else if self.chatRoom.hasCapability(mask: ChatRoom.Capabilities.OneToOne.rawValue) && self.chatRoom.hasCapability(mask: ChatRoom.Capabilities.Conference.rawValue) {
 				if self.chatRoom.participants.first != nil && self.chatRoom.participants.first!.address != nil {
-					TelecomManager.shared.doCallOrJoinConf(address: self.chatRoom.participants.first!.address!)
+					TelecomManager.shared.doCallOrJoinConf(address: self.chatRoom.participants.first!.address!, isVideo: isVideo)
 				}
 			} else {
 				self.createGroupCall()

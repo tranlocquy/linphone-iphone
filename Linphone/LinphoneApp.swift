@@ -374,6 +374,7 @@ struct MainViewSwitcher: View {
 	@ViewBuilder
 	func selectedMainView() -> some View {
 		ContentView()
+			.tint(colors.theme.main500)
 			.onAppear {
 				appDelegate.coreContext = coreContext
 				appDelegate.navigationManager = navigationManager
@@ -384,7 +385,6 @@ struct MainViewSwitcher: View {
 					navigationManager.openChatRoom(callId: callId, peerAddr: peerAddr, localAddr: localAddr)
 				}
 			}
-			.id(colors.theme.name)
 	}
 }
 
@@ -468,7 +468,7 @@ final class PhoneWatchMessageRelay: NSObject, WCSessionDelegate {
 					  let identity = account.params?.identityAddress else {
 					self.fail(
 						requestID: requestID,
-						reason: "Sign in to Linphone on the paired iPhone to send Watch messages.",
+						reason: "Sign in to AvatarAI on the paired iPhone to send Watch messages.",
 						reply: reply
 					)
 					return

@@ -117,7 +117,7 @@ class CoreContext: ObservableObject {
 						self.loggingInProgress = false
 						self.loggedIn = false
 					}
-					ThemeManager.shared.applyTheme(named: themeMainColor)
+					ThemeManager.shared.applyProvisionedTheme(named: themeMainColor)
 					self.reloadID = UUID()
 			}
 		}

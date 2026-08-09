@@ -425,12 +425,13 @@ struct ConversationFragment: View {
 							
 							Spacer()
 							
-							if !(SharedMainViewModel.shared.displayedConversation?.isReadOnly ?? cachedConversation!.isReadOnly) {
+							if let conversation = SharedMainViewModel.shared.displayedConversation ?? cachedConversation,
+							   !conversation.isReadOnly {
 								Button {
-									if SharedMainViewModel.shared.displayedConversation!.isGroup {
+									if conversation.isGroup {
 										isShowStartCallGroupPopup.toggle()
 									} else {
-										SharedMainViewModel.shared.displayedConversation!.call()
+										conversation.call()
 									}
 								} label: {
 									Image("phone")
@@ -440,6 +441,22 @@ struct ConversationFragment: View {
 										.frame(width: 25, height: 25, alignment: .leading)
 										.padding(.all, 10)
 										.padding(.top, 4)
+								}
+								.accessibilityLabel(Text("contact_call_action"))
+
+								if !conversation.isGroup && !SharedMainViewModel.shared.disableVideoCall {
+									Button {
+										conversation.call(isVideo: true)
+									} label: {
+										Image("video-camera")
+											.renderingMode(.template)
+											.resizable()
+											.foregroundStyle(Color.grayMain2c500)
+											.frame(width: 25, height: 25, alignment: .leading)
+											.padding(.all, 10)
+											.padding(.top, 4)
+									}
+									.accessibilityLabel(Text("contact_video_call_action"))
 								}
 							}
 							
@@ -499,21 +516,23 @@ struct ConversationFragment: View {
 										}
 									}
 									
-									Button {
-										isMenuOpen = false
-										withAnimation {
-											isShowEphemeralFragment = true
-										}
-									} label: {
-										HStack {
-											Text("conversation_menu_configure_ephemeral_messages")
-											Spacer()
-											Image("clock-countdown")
-												.renderingMode(.template)
-												.resizable()
-												.foregroundStyle(Color.grayMain2c500)
-												.frame(width: 25, height: 25, alignment: .leading)
-												.padding(.all, 10)
+									if SharedMainViewModel.ephemeralMessagesMenuVisible {
+										Button {
+											isMenuOpen = false
+											withAnimation {
+												isShowEphemeralFragment = true
+											}
+										} label: {
+											HStack {
+												Text("conversation_menu_configure_ephemeral_messages")
+												Spacer()
+												Image("clock-countdown")
+													.renderingMode(.template)
+													.resizable()
+													.foregroundStyle(Color.grayMain2c500)
+													.frame(width: 25, height: 25, alignment: .leading)
+													.padding(.all, 10)
+											}
 										}
 									}
 								}
@@ -1662,7 +1681,7 @@ struct ConversationFragment: View {
 				.transition(.move(edge: .trailing))
 			}
             
-			if isShowEphemeralFragment {
+			if SharedMainViewModel.ephemeralMessagesMenuVisible && isShowEphemeralFragment {
 				EphemeralFragment(
 					isShowEphemeralFragment: $isShowEphemeralFragment
 				)
@@ -2145,6 +2164,7 @@ struct VoiceRecorderPlayer: View {
 }
 
 private struct TypingBubbleView: View {
+	@ObservedObject private var messageAppearance = MessageAppearanceManager.shared
 	let accessibilityText: String
 
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2164,18 +2184,18 @@ private struct TypingBubbleView: View {
 			.frame(minWidth: 36, minHeight: 20)
 			.padding(.horizontal, 14)
 			.padding(.vertical, 10)
-			.background(Color.grayMain2c100)
+			.background(messageAppearance.currentPalette.incomingBubble)
 			.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 			.padding(.leading, 7)
 			.padding(.bottom, 8)
 
 			Circle()
-				.fill(Color.grayMain2c100)
+				.fill(messageAppearance.currentPalette.incomingBubble)
 				.frame(width: 9, height: 9)
 				.offset(x: 5, y: -2)
 
 			Circle()
-				.fill(Color.grayMain2c100)
+				.fill(messageAppearance.currentPalette.incomingBubble)
 				.frame(width: 5, height: 5)
 				.offset(x: 0, y: 2)
 		}

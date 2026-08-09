@@ -34,6 +34,7 @@ private struct ReactionSummary: Identifiable {
 struct ChatBubbleView: View {
 
 	private var idiom: UIUserInterfaceIdiom { UIDevice.current.userInterfaceIdiom }
+	@ObservedObject private var messageAppearance = MessageAppearanceManager.shared
 
 	@EnvironmentObject var conversationViewModel: ConversationViewModel
 
@@ -343,7 +344,11 @@ struct ChatBubbleView: View {
 												eventLogMessage.message.isOutgoing ? .trailing : .leading,
 												eventLogMessage.message.isFirstMessage ? 6 : 0
 											)
-											.background(eventLogMessage.message.isOutgoing ? Color.orangeMain100 : Color.grayMain2c100)
+											.background(
+												eventLogMessage.message.isOutgoing
+													? messageAppearance.currentPalette.outgoingBubble
+													: messageAppearance.currentPalette.incomingBubble
+											)
 											.clipShape(
 												MessageBubbleShape(
 													isOutgoing: eventLogMessage.message.isOutgoing,
@@ -545,8 +550,8 @@ struct ChatBubbleView: View {
 				HStack(spacing: 7) {
 					ForEach(Array(row.enumerated()), id: \.element.id) { reactionIndex, reaction in
 						let badgeColor = eventLogMessage.message.isOutgoing
-							? Color.blueInfo500.opacity(0.22)
-							: Color.orangeMain100
+							? messageAppearance.currentPalette.outgoingReaction
+							: messageAppearance.currentPalette.incomingReaction
 						let tailAlignment: Alignment = eventLogMessage.message.isOutgoing
 							? .bottomLeading
 							: .bottomTrailing

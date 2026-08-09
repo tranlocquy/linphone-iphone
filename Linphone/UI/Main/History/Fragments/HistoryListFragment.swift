@@ -261,13 +261,14 @@ struct HistoryRow: View {
 				}
 				
 				if !historyModel.isConf {
-					Image("phone")
+					Image(historyModel.videoEnabled ? "video-camera" : "phone")
 						.renderingMode(.template)
 						.resizable()
 						.frame(width: 25, height: 25)
 						.foregroundStyle(Color.grayMain2c600)
 						.padding(.all, 10)
 						.padding(.trailing, 5)
+						.accessibilityLabel(Text(historyModel.videoEnabled ? "contact_video_call_action" : "contact_call_action"))
 						.highPriorityGesture(
 							TapGesture()
 								.onEnded { _ in
@@ -297,7 +298,10 @@ struct HistoryRow: View {
 	}
 	
 	func doCall(historyModel: HistoryModel) {
-		telecomManager.doCallOrJoinConf(address: historyModel.addressLinphone)
+		telecomManager.doCallOrJoinConf(
+			address: historyModel.addressLinphone,
+			isVideo: historyModel.videoEnabled
+		)
 	}
 }
 

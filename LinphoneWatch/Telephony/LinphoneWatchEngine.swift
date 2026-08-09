@@ -135,7 +135,7 @@ final class WatchMessageRelay: NSObject, WCSessionDelegate {
         let session = WCSession.default
         guard session.isCompanionAppInstalled else {
             throw WatchTelephonyError.messagingFailed(
-                "Install Linphone on the paired iPhone to send messages when no call is active."
+                "Install AvatarAI on the paired iPhone to send messages when no call is active."
             )
         }
 

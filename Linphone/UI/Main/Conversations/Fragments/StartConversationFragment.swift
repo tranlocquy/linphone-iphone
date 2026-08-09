@@ -133,7 +133,7 @@ struct StartConversationFragment: View {
 						.padding(.vertical)
 						.padding(.horizontal)
 						
-						if !startConversationViewModel.hideGroupChatButton {
+						if SharedMainViewModel.groupConversationCreationVisible && !startConversationViewModel.hideGroupChatButton {
 							NavigationLink(destination: {
 								StartGroupConversationFragment(isShowStartConversationFragment: $isShowStartConversationFragment)
 									.environmentObject(startConversationViewModel)

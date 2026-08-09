@@ -28,6 +28,14 @@ struct Theme: Equatable {
 	let main500: Color
 }
 
+struct MessagePalette: Equatable {
+	let name: String
+	let outgoingBubble: Color
+	let incomingBubble: Color
+	let outgoingReaction: Color
+	let incomingReaction: Color
+}
+
 // MARK: - Theme Manager
 
 final class ThemeManager: ObservableObject {
@@ -35,18 +43,35 @@ final class ThemeManager: ObservableObject {
 	private let themeKey = "selectedTheme"
 	
 	@Published var currentTheme: Theme = ThemeManager.orange
+	@Published private(set) var selectedThemeName: String = ThemeManager.orange.name
 	
 	private init() {
 		let storedName = UserDefaults.standard.string(forKey: themeKey)
-		currentTheme = themes[storedName ?? ""] ?? ThemeManager.orange
+		let selectedTheme = themes[storedName ?? ""] ?? ThemeManager.orange
+		currentTheme = selectedTheme
+		selectedThemeName = selectedTheme.name
 	}
 	
 	func applyTheme(named name: String) {
+		setTheme(named: name, savePreference: true)
+	}
+
+	/// Applies managed/provisioned branding only when the user has not chosen
+	/// a color scheme of their own.
+	func applyProvisionedTheme(named name: String) {
+		guard UserDefaults.standard.string(forKey: themeKey) == nil else { return }
+		setTheme(named: name, savePreference: false)
+	}
+
+	private func setTheme(named name: String, savePreference: Bool) {
 		guard let theme = themes[name] else { return }
 		withAnimation(.easeInOut(duration: 0.3)) {
 			self.currentTheme = theme
+			self.selectedThemeName = theme.name
 		}
-		UserDefaults.standard.setValue(name, forKey: themeKey)
+		if savePreference {
+			UserDefaults.standard.setValue(name, forKey: themeKey)
+		}
 	}
 	
 	// MARK: - Theme Presets
@@ -69,11 +94,28 @@ final class ThemeManager: ObservableObject {
 		titanium.name: titanium,
 		mineral_blue.name: mineral_blue
 	]
+
+	/// A curated set of palettes that maintain readable contrast throughout
+	/// the app. The first entry is the AvatarAI default.
+	var selectableThemes: [Theme] {
+		[
+			Self.orange,
+			Self.blue,
+			Self.green,
+			Self.lavender,
+			Self.coral,
+			Self.plum,
+			Self.burgundy,
+			Self.titanium
+		]
+	}
 	
 	static let orange = Theme(
 		name: "orange",
-		main100: Color(hex: "#FFEACB"),
-		main500: Color(hex: "#FF5E00")
+		// AvatarAI's warm primary color. Keep the preset name as "orange" so
+		// existing provisioning and saved preferences automatically use it.
+		main100: Color(hex: "#FFF0E5"),
+		main500: Color(hex: "#C45112")
 	)
 	
 	static let yellow = Theme(
@@ -84,14 +126,14 @@ final class ThemeManager: ObservableObject {
 	
 	static let green = Theme(
 		name: "green",
-		main100: Color(hex: "#DCF9E7"),
-		main500: Color(hex: "#25D366")
+		main100: Color(hex: "#E7F5EE"),
+		main500: Color(hex: "#2E6F55")
 	)
 	
 	static let blue = Theme(
 		name: "blue",
-		main100: Color(hex: "#D6F4FF"),
-		main500: Color(hex: "#00AFF0")
+		main100: Color(hex: "#E8F2FF"),
+		main500: Color(hex: "#2563A6")
 	)
 	
 	static let red = Theme(
@@ -120,8 +162,8 @@ final class ThemeManager: ObservableObject {
 	
 	static let lavender = Theme(
 		name: "lavender",
-		main100: Color(hex: "#E9E7F2"),
-		main500: Color(hex: "#7F79B5")
+		main100: Color(hex: "#EEECFA"),
+		main500: Color(hex: "#6956A8")
 	)
 	
 	static let honey = Theme(
@@ -132,7 +174,7 @@ final class ThemeManager: ObservableObject {
 	
 	static let burgundy = Theme(
 		name: "burgundy",
-		main100: Color(hex: "#F6BBC3"),
+		main100: Color(hex: "#F8E8EC"),
 		main500: Color(hex: "#7A1E39")
 	)
 	
@@ -144,20 +186,20 @@ final class ThemeManager: ObservableObject {
 	
 	static let coral = Theme(
 		name: "coral",
-		main100: Color(hex: "#FFD3D6"),
-		main500: Color(hex: "#F26B5E")
+		main100: Color(hex: "#FCE9E7"),
+		main500: Color(hex: "#B4473D")
 	)
 	
 	static let plum = Theme(
 		name: "plum",
-		main100: Color(hex: "#DBBED9"),
-		main500: Color(hex: "#9B4F96")
+		main100: Color(hex: "#F2E8F1"),
+		main500: Color(hex: "#7B4277")
 	)
 	
 	static let titanium = Theme(
 		name: "titanium",
-		main100: Color(hex: "#D9D9D9"),
-		main500: Color(hex: "#8A939B")
+		main100: Color(hex: "#EDF0F2"),
+		main500: Color(hex: "#5D6872")
 	)
 	
 	static let mineral_blue = Theme(
@@ -185,5 +227,77 @@ final class ColorProvider: ObservableObject {
 					self?.theme = theme
 				}
 			}
+	}
+}
+
+// MARK: - Message appearance
+
+final class MessageAppearanceManager: ObservableObject {
+	static let shared = MessageAppearanceManager()
+	private let paletteKey = "selectedMessagePalette"
+
+	@Published private(set) var currentPalette: MessagePalette
+	@Published private(set) var selectedPaletteName: String
+
+	let palettes: [MessagePalette] = [
+		MessagePalette(
+			name: "AvatarAI",
+			outgoingBubble: Color(hex: "#FFF0E5"),
+			incomingBubble: Color(hex: "#E8F2FF"),
+			outgoingReaction: Color(hex: "#D6E9FF"),
+			incomingReaction: Color(hex: "#FFE2CC")
+		),
+		MessagePalette(
+			name: "Ocean",
+			outgoingBubble: Color(hex: "#E5F0FF"),
+			incomingBubble: Color(hex: "#F1F5F9"),
+			outgoingReaction: Color(hex: "#DDE5EE"),
+			incomingReaction: Color(hex: "#CFE3FF")
+		),
+		MessagePalette(
+			name: "Sage",
+			outgoingBubble: Color(hex: "#E7F5EE"),
+			incomingBubble: Color(hex: "#FFF0E5"),
+			outgoingReaction: Color(hex: "#FFE2CC"),
+			incomingReaction: Color(hex: "#D5EEE2")
+		),
+		MessagePalette(
+			name: "Lavender",
+			outgoingBubble: Color(hex: "#F2E8F1"),
+			incomingBubble: Color(hex: "#E8F2FF"),
+			outgoingReaction: Color(hex: "#D6E9FF"),
+			incomingReaction: Color(hex: "#E8D8E6")
+		),
+		MessagePalette(
+			name: "Coral",
+			outgoingBubble: Color(hex: "#FCE9E7"),
+			incomingBubble: Color(hex: "#EDF0F2"),
+			outgoingReaction: Color(hex: "#DCE2E6"),
+			incomingReaction: Color(hex: "#F8D8D4")
+		),
+		MessagePalette(
+			name: "Graphite",
+			outgoingBubble: Color(hex: "#E7EBEF"),
+			incomingBubble: Color(hex: "#F4F0E8"),
+			outgoingReaction: Color(hex: "#EAE2D4"),
+			incomingReaction: Color(hex: "#D7DEE5")
+		)
+	]
+
+	private init() {
+		let storedName = UserDefaults.standard.string(forKey: paletteKey)
+		let defaultPalette = palettes[0]
+		let selectedPalette = palettes.first(where: { $0.name == storedName }) ?? defaultPalette
+		currentPalette = selectedPalette
+		selectedPaletteName = selectedPalette.name
+	}
+
+	func applyPalette(named name: String) {
+		guard let palette = palettes.first(where: { $0.name == name }) else { return }
+		withAnimation(.easeInOut(duration: 0.3)) {
+			currentPalette = palette
+			selectedPaletteName = palette.name
+		}
+		UserDefaults.standard.setValue(name, forKey: paletteKey)
 	}
 }

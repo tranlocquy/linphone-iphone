@@ -31,37 +31,39 @@ extension Color {
 	static var orangeMain100: Color { theme.main100 }
 	static var orangeMain500: Color { theme.main500 }
 	
-	static let grayMain2c800 = Color(hex: "#22334D")
-	static let grayMain2c800Alpha65 = Color(hex: "#A622334D")
-	static let grayMain2c700 = Color(hex: "#364860")
-	static let grayMain2c600 = Color(hex: "#4E6074")
-	static let grayMain2c500 = Color(hex: "#6C7A87")
-	static let grayMain2c400 = Color(hex: "#9AABB5")
-	static let grayMain2c300 = Color(hex: "#C0D1D9")
-	static let grayMain2c200 = Color(hex: "#DFECF2")
-	static let grayMain2c100 = Color(hex: "#EEF6F8")
+	// AvatarAI midnight/slate neutrals.
+	static let grayMain2c800 = Color(hex: "#172133")
+	static let grayMain2c800Alpha65 = Color(hex: "#A6172133")
+	static let grayMain2c700 = Color(hex: "#2B3A4B")
+	static let grayMain2c600 = Color(hex: "#475569")
+	static let grayMain2c500 = Color(hex: "#64748B")
+	static let grayMain2c400 = Color(hex: "#94A3B8")
+	static let grayMain2c300 = Color(hex: "#CBD5E1")
+	static let grayMain2c200 = Color(hex: "#E2E8F0")
+	static let grayMain2c100 = Color(hex: "#F1F5F9")
 	
-	static let gray100 = Color(hex: "#F9F9F9")
-	static let gray200 = Color(hex: "#EDEDED")
-	static let gray300 = Color(hex: "#C9C9C9")
-	static let gray400 = Color(hex: "#949494")
-	static let gray500 = Color(hex: "#4E4E4E")
-	static let gray600 = Color(hex: "#2E3030")
-	static let gray900 = Color(hex: "#070707")
+	static let gray100 = Color(hex: "#F8FAFC")
+	static let gray200 = Color(hex: "#E9EEF5")
+	static let gray300 = Color(hex: "#C7D0DC")
+	static let gray400 = Color(hex: "#8A96A6")
+	static let gray500 = Color(hex: "#465365")
+	static let gray600 = Color(hex: "#263140")
+	static let gray900 = Color(hex: "#0B111B")
 	
 	static let redDanger200 = Color(hex: "#F5CCBE")
-	static let redDanger500 = Color(hex: "#DD5F5F")
+	static let redDanger500 = Color(hex: "#D94B4B")
 	static let redDanger700 = Color(hex: "#9E3548")
 	
-	static let greenSuccess500 = Color(hex: "#4FAE80")
+	static let greenSuccess500 = Color(hex: "#238B63")
 	static let greenSuccess700 = Color(hex: "#377D71")
 	static let greenSuccess200 = Color(hex: "#ACF5C1")
 	
-	static let blueInfo500 = Color(hex: "#4AA8FF")
+	static let blueInfo100 = Color(hex: "#E8F2FF")
+	static let blueInfo500 = Color(hex: "#3478C7")
 	
-	static let orangeWarning600 = Color(hex: "#DBB820")
+	static let orangeWarning600 = Color(hex: "#C28A00")
 	
-	static let orangeAway = Color(hex: "#FFA645")
+	static let orangeAway = Color(hex: "#E58B2A")
 	
 	init(hex: String) {
 		let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
